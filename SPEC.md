@@ -109,6 +109,8 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 - Shadow detection on/off.
 - Cadence preset: Responsive (30 s frames), Balanced (60 s, default), Relaxed (5 min). Each sets frame interval and accumulation window; both stay individually overridable.
 - Weather mode switch (off by default): see 13.3.
+- Radar circuit switch path: the Signal K path of the switch that powers the radar circuit (for example a path under `electrical.switches`), set by the user. Optional. When it is empty the plugin never touches the circuit, whatever the weather switch says, and only uses Mayara's standby/transmit control.
+- Warm-up timeout: how long to wait after powering the circuit or leaving standby before expecting spokes, and when to give up and report `degraded`. A configurable value. The default is chosen after installation (see 13.9).
 - Radar gain/sea/rain settings are otherwise the user's responsibility in Mayara. The plugin warns when settings look unsuitable for weather.
 
 ## 10. MVP Scope
@@ -205,5 +207,5 @@ No real radar is needed for development.
 - Whether the HALO24 weather performance is good enough through a mast mounted dome in heavy motion (pitch and roll smear). Only real-weather data answers this.
 - Product id `echo` is neutral, but the human-readable title and units in metadata must still say "relative echo intensity" so nobody reads it as rain rate or dBZ.
 - Exact weather-mode control values (13.3).
-- Power handling details for the weather switch (authority itself is decided in 13.3): the Signal K path and PUT mechanism for the radar circuit switch; how long to wait for warm-up before expecting spokes and when to give up; and the transmit-safety question below.
+- Power handling details for the weather switch (authority itself is decided in 13.3). The circuit switch path is a user setting (section 9), so it is not a design question. Still to settle: the write mechanism for that switch (Signal K PUT, to be confirmed against how the boat's switches work), and the warm-up timeout default, which we pick once the system is installed and the real HALO24 warm-up time is known.
 - Transmit safety (a radar that starts transmitting by itself puts RF energy out near the mast, and some harbours and anchorages restrict transmission). Decided: whenever the plugin has turned transmit or the radar circuit on, `/status` shows it (what, when, why) and a Signal K notification is raised. Not adopted for the MVP: a "never transmit when" guard (position zone, switch or speed threshold) and a maximum on-time. They can be added later without changing the design.
