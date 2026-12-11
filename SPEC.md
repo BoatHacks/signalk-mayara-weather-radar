@@ -55,7 +55,7 @@ A frame is **published** when a configurable number of sweeps (default: enough f
 
 ## 4. Data Model
 
-- **RainFrame**: `observedAt`, `bounds` (lat/lon), `resolutionMeters`, `rangeMeters`, intensity raster (uint8), quality raster (uint8: valid, clutter-masked, target-masked, shadowed, out of range).
+- **EchoFrame**: `observedAt`, `bounds` (lat/lon), `resolutionMeters`, `rangeMeters`, intensity raster (uint8), quality raster (uint8: valid, clutter-masked, target-masked, shadowed, out of range).
 - **Product** `echo` (provider `mayara-weather-radar`): kind raster, quantity "relative echo intensity", units "dimensionless (0..255)", cadence = frame interval, attribution "Own-ship radar via Mayara".
 - **Tile**: 256 px PNG in web-mercator XYZ for a requested frame, as SI's chart interface consumes.
 - Published to Signal K for diagnostics (not for SI): coverage radius, last frame time, masked fraction.
@@ -77,12 +77,12 @@ Failure behaviour: if the radar drops, publish nothing new and report `degraded`
 
 ### 6.1 Public methods / HTTP
 
-The plugin serves, on the Signal K server under its plugin route:
+The plugin serves these routes. The base URL depends on the transport (ARCHITECTURE 5.3): a loopback listener by default, or the Signal K plugin route `/plugins/signalk-mayara-weather-radar` as an alternative. The paths below are relative to that base.
 
-- `GET /plugins/mayara-weather-radar/products` : product catalogue (id, kind, quantity, units, bounds, zoom range, attribution).
-- `GET /plugins/mayara-weather-radar/latest?product=echo` : latest observation frame time and metadata (`observedAt`, `bounds`, `rangeMeters`).
-- `GET /plugins/mayara-weather-radar/tiles/{product}/{time}/{z}/{x}/{y}.png`.
-- `GET /plugins/mayara-weather-radar/status` : state, coverage, masking stats.
+- `GET /products` : product catalogue (id, kind, quantity, units, bounds, zoom range, attribution).
+- `GET /latest?product=echo` : latest observation frame time and metadata (`observedAt`, `bounds`, `rangeMeters`).
+- `GET /tiles/{product}/{time}/{z}/{x}/{y}.png`.
+- `GET /status` : state, coverage, masking stats, weather-mode info.
 
 SI is meant to consume these through a **generic local-tile provider adapter** (see 12, decision 1). This API is the contract that adapter reads, and it is deliberately free of anything radar-specific so the adapter can be proposed upstream.
 
@@ -110,6 +110,8 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 - Cadence preset: Responsive (30 s frames), Balanced (60 s, default), Relaxed (5 min). Each sets frame interval and accumulation window; both stay individually overridable.
 - Weather mode switch (off by default): see 13.3.
 - Radar circuit switch path: the Signal K path of the switch that powers the radar circuit (for example a path under `electrical.switches`), set by the user. Optional. When it is empty the plugin never touches the circuit, whatever the weather switch says, and only uses Mayara's standby/transmit control.
+- Weather-mode notification: on or off (default on). A single Signal K notification while the plugin has the radar on (see 13.4).
+- Tile listener: transport (loopback listener by default, or the Signal K plugin route) and port (default 3910). See ARCHITECTURE 5.3.
 - Warm-up timeout: how long to wait after powering the circuit or leaving standby before expecting spokes, and when to give up and report `degraded`. A configurable value. The default is chosen after installation (see 13.9).
 - Radar gain/sea/rain settings are otherwise the user's responsibility in Mayara. The plugin warns when settings look unsuitable for weather.
 
@@ -177,7 +179,7 @@ Safeguards: persist the recorded values to disk so a crash or server restart can
 
 ### 13.4 Signal K diagnostics
 
-**Decided:** no Signal K data paths in the MVP. Status is HTTP-only (`/status`). The one exception is a Signal K notification when the plugin has turned radar transmit or the radar circuit on (see 13.3 and the open items). The notification path and its state and message wording are to be defined. Revisit more diagnostics when a real need appears (for example a notification when masking is heavy).
+**Decided:** no Signal K data paths in the MVP. Status is HTTP-only (`/status`). The one exception is a Signal K notification when the plugin has turned radar transmit or the radar circuit on (see 13.3 and the open items). It is a single notification at `notifications.radar.weatherMode` (default path, provisional), state `warn` with a visual method while the plugin has the radar on, cleared to `normal` on restore or release. The message says what was switched and why. Whether it is emitted at all is a setting (see section 9). Exact path and wording get confirmed at install. Revisit more diagnostics when a real need appears (for example a notification when masking is heavy).
 
 ### 13.5 Pi budget: range and resolution
 
@@ -204,6 +206,8 @@ No real radar is needed for development.
 ### 13.9 Still truly open
 
 - Whether SI's maintainers accept a generic local-tile provider adapter (needs a conversation or draft PR; fall back to patched copy).
+- Install-time items: circuit switch write mechanism, warm-up default, weather Mode and control values, final notification path and wording (plan 08).
+- Repo visibility and first npm publication: private until it works on the boat; decide after plan 08.
 - Whether the HALO24 weather performance is good enough through a mast mounted dome in heavy motion (pitch and roll smear). Only real-weather data answers this.
 - Product id `echo` is neutral, but the human-readable title and units in metadata must still say "relative echo intensity" so nobody reads it as rain rate or dBZ.
 - Exact weather-mode control values (13.3).
