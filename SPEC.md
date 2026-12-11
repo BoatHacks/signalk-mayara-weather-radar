@@ -167,13 +167,15 @@ Do not re-apply bearing alignment or antenna offsets. Those are radar controls (
 The HALO24 exposes `Mode` (HALO presets), `Gain`, `Sea`, `SeaState`, `Rain`, `InterferenceRejection`, `NoiseRejection`, `TargetBoost`, `ScanSpeed` and Doppler controls through `/radars/{id}/controls`. Sea and rain filters can remove weather echoes.
 
 **Decided:** the plugin reads controls and reports in `status` when settings look unsuitable for weather (for example auto sea gain, high rain filter). It also offers an **optional weather mode switch**, off by default. When enabled, on start it records the current `Mode` and any control it changes, switches to the configured weather settings, and **restores the recorded values on stop or when the switch is turned off**.
-Safeguards: persist the recorded values to disk so a crash or server restart can still restore them on the next start; never overwrite a recorded snapshot with weather settings; log every write; do nothing if the radar is transmitting for another client in a conflicting mode (to be defined).
-**Verify:** which `Mode` preset and control values count as "weather" on the HALO24.
-**Verify:** which `Mode` value is best for weather and whether to recommend one in the docs.
+Safeguards: persist the recorded values to disk so a crash or server restart can still restore them on the next start; never overwrite a recorded snapshot with weather settings; log every write.
+**Visibility, not blocking:** while the switch has the radar in weather settings, `/status` shows "weather mode set by plugin" with the original and current values, so anyone wondering why the picture changed can find out. The plugin does not refuse to act because another client is connected or ARPA targets are tracked.
+**Power authority (decided):** while the weather switch is on, the plugin may also change the radar's standby/transmit state through Mayara, and may switch on the radar's power circuit (a Signal K switch, exact path configurable, TBD). Its aim is to have the radar transmitting in weather settings for as long as the switch is on. The switch is the user's explicit grant of this authority, and with it off the plugin never writes any control or power state.
+**Restore rule:** on stop, switch-off or restart, restore the saved originals only if the radar's `Mode`, the controls we changed, and the power state we set still equal the values we set (regardless of snapshot age). If anything differs, someone else changed it: drop the snapshot and restore nothing. Restoring power means undoing only what we did: if we switched the circuit on, switch it off; if we moved the radar from standby to transmit, return it to standby; if it was already transmitting, leave it transmitting.
+**Verify:** which `Mode` preset and control values count as "weather" on the HALO24, and whether to recommend one in the docs.
 
 ### 13.4 Signal K diagnostics
 
-**Default:** none in the MVP. Status is HTTP-only (`/status`). No invented Signal K paths. Revisit when a real need appears (for example a notification when masking is heavy).
+**Decided:** no Signal K data paths in the MVP. Status is HTTP-only (`/status`). The one exception is a Signal K notification when the plugin has turned radar transmit or the radar circuit on (see 13.3 and the open items). The notification path and its state and message wording are to be defined. Revisit more diagnostics when a real need appears (for example a notification when masking is heavy).
 
 ### 13.5 Pi budget: range and resolution
 
@@ -187,7 +189,11 @@ Safeguards: persist the recorded values to disk so a crash or server restart can
 
 ### 13.7 Development fixtures
 
-Mayara ships `testdata/pcap/navico-halo24.pcap.gz` and a recording/playback API (`/radars/recordings/...`). **Default:** use the pcap through a local `mayara-server` for integration tests, and commit a small trimmed spoke capture as a deterministic unit fixture. No real radar needed for development.
+**Decided:**
+- **Unit tests:** synthetic spokes generated in test code: a storm cell of known size moving at known speed and heading, plus sea clutter, a ship and land. Expected grids and tile output are exact. Includes georeferencing cases (own-ship moving, turning).
+- **Integration tests:** replay Mayara's `testdata/pcap/navico-halo24.pcap.gz` (Apache-2.0) through a local `mayara-server`. A script downloads it on demand; it is not committed. This checks the real spoke format, legend and Doppler handling.
+- **Own recordings:** once the radar is on the boat, record real storms with Mayara's recording API (`/radars/recordings/...`) as private regression data and for tuning masks. Kept outside the public tree or under `fixtures/private/` (git-ignored) until we decide what is shareable.
+No real radar is needed for development.
 
 ### 13.8 Licence
 
@@ -198,4 +204,6 @@ Mayara ships `testdata/pcap/navico-halo24.pcap.gz` and a recording/playback API 
 - Whether SI's maintainers accept a generic local-tile provider adapter (needs a conversation or draft PR; fall back to patched copy).
 - Whether the HALO24 weather performance is good enough through a mast mounted dome in heavy motion (pitch and roll smear). Only real-weather data answers this.
 - Product id `echo` is neutral, but the human-readable title and units in metadata must still say "relative echo intensity" so nobody reads it as rain rate or dBZ.
-- Exact weather-mode control values (13.3) and the "conflicting mode" rule for the mode switch.
+- Exact weather-mode control values (13.3).
+- Power handling details for the weather switch (authority itself is decided in 13.3): the Signal K path and PUT mechanism for the radar circuit switch; how long to wait for warm-up before expecting spokes and when to give up; and the transmit-safety question below.
+- Transmit safety (a radar that starts transmitting by itself puts RF energy out near the mast, and some harbours and anchorages restrict transmission). Decided: whenever the plugin has turned transmit or the radar circuit on, `/status` shows it (what, when, why) and a Signal K notification is raised. Not adopted for the MVP: a "never transmit when" guard (position zone, switch or speed threshold) and a maximum on-time. They can be added later without changing the design.
