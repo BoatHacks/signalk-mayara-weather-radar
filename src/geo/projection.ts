@@ -72,3 +72,9 @@ export function mercatorCellSize(groundM: number, lat: number): number {
 
 /** Degrees to radians. */
 export const toRad = (deg: number): number => deg * DEG
+
+/** Mercator metres per metre of ground at `lat`. */
+export function mercatorPerGround(lat: number): number {
+  const clamped = Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat))
+  return R_MERC / R_MEAN / Math.cos(clamped * DEG)
+}

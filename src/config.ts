@@ -59,6 +59,8 @@ export interface PluginConfig {
     seaClutterRadiusM: number
     arpa: boolean
     persistence: boolean
+    /** Time constant for learning which echoes never move (land, fixed objects), minutes. */
+    persistenceMinutes: number
     doppler: boolean
     shadow: boolean
   }
@@ -93,6 +95,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
     seaClutterRadiusM: 400,
     arpa: true,
     persistence: true,
+    persistenceMinutes: 15,
     doppler: true,
     shadow: true
   },
@@ -194,6 +197,7 @@ export function resolveConfig(raw: unknown): PluginConfig {
       seaClutterRadiusM: pickNumber(masks.seaClutterRadiusM, d.masks.seaClutterRadiusM, 0, 5000),
       arpa: pickBool(masks.arpa, d.masks.arpa),
       persistence: pickBool(masks.persistence, d.masks.persistence),
+      persistenceMinutes: pickNumber(masks.persistenceMinutes, d.masks.persistenceMinutes, 1, 240),
       doppler: pickBool(masks.doppler, d.masks.doppler),
       shadow: pickBool(masks.shadow, d.masks.shadow)
     },
@@ -286,6 +290,12 @@ export function configSchema(): object {
           },
           arpa: { type: 'boolean', title: 'Mask ARPA targets', default: d.masks.arpa },
           persistence: { type: 'boolean', title: 'Mask stationary returns (land, fixed objects)', default: d.masks.persistence },
+          persistenceMinutes: {
+            type: 'number',
+            title: 'Stationary echo learning time (minutes)',
+            description: 'Echoes that stay put for about twice this long are treated as land or fixed objects.',
+            default: d.masks.persistenceMinutes
+          },
           doppler: { type: 'boolean', title: 'Use Doppler to separate rain from clutter', default: d.masks.doppler },
           shadow: { type: 'boolean', title: 'Mark shadowed areas as unknown', default: d.masks.shadow }
         }

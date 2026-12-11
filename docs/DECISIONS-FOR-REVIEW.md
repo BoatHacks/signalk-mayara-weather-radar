@@ -65,3 +65,22 @@ Undo/change: flip the default in `src/config.ts` (`passiveCollection`), or remov
 **D21. Throughput.** About 112 ms per revolution on this PC, about 4.5 % of a core. The worker thread option from ARCHITECTURE 2.4 stays unused. Pi figures are not measured yet.
 
 **D22. Tests.** Two failures on the first run were mistakes in my tests (a floating point zero, and a target whose near edge was inside the range limit I was testing). While writing a test I also found a real gap, a window where every sample is "not echo data" would have emitted an empty frame, and fixed it in the code (D16).
+
+## Plan 04: Masks
+
+**D23. Masks only flag, and only observed cells.** They run on a finished frame, set quality flags, never touch echo values, and never flag a cell the radar did not observe. A tile renderer (plan 05) decides how to draw flagged cells. This keeps tuning reversible.
+
+**D24. Sea clutter is a hard radius, no decay.** SPEC 9 mentioned "radius and decay". I built only the radius (default 400 m), because without real sea clutter data a falloff curve would be invented. Add it at install if the ring edge looks harsh.
+
+**D25. ARPA masking is small on purpose.** A disc of 200 m (never smaller than one cell) around tracked or acquiring targets; lost targets are ignored. A big storm cell that Mayara happens to auto-acquire as an ARPA target gets only that small disc masked, not the whole storm.
+
+**D26. Stationary echo detection: please review, this can hide a real storm.** A running average per cell (15 minute time constant, setting `masks.persistenceMinutes`) of "was echo of at least 25 % strength". A cell flagged stationary after roughly 30 minutes of near-continuous echo, which is how land and fixed objects get filtered. The catch: a storm that really does stay over the same cells for half an hour (a slow or stalled squall) would also be flagged stationary. The echo values are kept, so the renderer or a later rule can still show it. Options if that worries you: longer time constant, switch the mask off, or only treat a cell as stationary if it also shows no Doppler motion (already the case when Doppler is on).
+The averages live in memory only, so after every restart the land is relearned for about half an hour. A static land mask from chart data, or saving the averages to disk, would fix that; not built.
+
+**D27. Doppler is used one way only.** A cell showing Doppler motion is proof it is not stationary. A cell without motion proves nothing, because I do not know whether the HALO24 marks drifting rain with a Doppler class. Unverified assumption, to check on real data.
+
+**D28. Shadow constants are guesses.** Echo at or above 96/255 adds to a running "depth" along each ray, and once 4 km of full strength equivalent has been crossed, observed cells further out on that ray are flagged shadowed. Land and fixed echoes do count (land really blocks the beam); sea clutter and ARPA discs do not. Rays are one cell wide at maximum range.
+
+**D29. Targets from Mayara use bearing and distance.** The ARPA position in the Signal K radar API gives true bearing and distance from own ship, so I place targets relative to the vessel position of the frame instead of using their latitude and longitude, which is only present with GPS.
+
+**D30. New setting `masks.persistenceMinutes`** (default 15, allowed 1 to 240).

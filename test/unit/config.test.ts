@@ -23,6 +23,12 @@ describe('resolveConfig', () => {
     expect(c.weatherSwitch.modeName).toBe('')
   })
 
+  it('clamps the stationary echo learning time', () => {
+    expect(resolveConfig({}).masks.persistenceMinutes).toBe(15)
+    expect(resolveConfig({ masks: { persistenceMinutes: 0 } }).masks.persistenceMinutes).toBe(1)
+    expect(resolveConfig({ masks: { persistenceMinutes: 9999 } }).masks.persistenceMinutes).toBe(240)
+  })
+
   it('does not hold the spoke stream open unless asked to', () => {
     expect(resolveConfig({}).mayara.passiveCollection).toBe(false)
     expect(resolveConfig({ mayara: { passiveCollection: true } }).mayara.passiveCollection).toBe(true)

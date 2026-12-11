@@ -20,16 +20,23 @@ Each mask is a small module that reads the grid and writes quality flags. The ec
 Synthetic grids with known answers: a ship (ARPA mask), land (persistence), a clutter ring, a deep storm with a shadow behind it, and a moving cell that must not be treated as land. Boundary tests for the ring radius and persistence thresholds. A "masks off" case that proves the echo layer is unchanged.
 
 ## Implementation Steps
-- [ ] Mask interface and runner with ordering and per-mask switches
-- [ ] Clutter ring
-- [ ] ARPA mask
-- [ ] Persistence grid and mask
-- [ ] Doppler classification (depends on what plan 02 finds in the legend)
-- [ ] Shadow detection
-- [ ] Mask statistics into the frame (feeds `status`)
+- [x] Mask interface and runner with ordering and per-mask switches
+- [x] Clutter ring
+- [x] ARPA mask
+- [x] Persistence grid and mask
+- [x] Doppler classification (depends on what plan 02 finds in the legend)
+- [x] Shadow detection
+- [x] Mask statistics into the frame (feeds `status`)
 
 ## Files to Create/Modify
 `src/grid/masks/*.ts`, `src/grid/accumulator.ts` (hook), `test/unit/masks/*.test.ts`
 
 ## Open items
 - Persistence thresholds and shadow depth rules are tuned in plan 08 from real recordings.
+
+## Status notes
+
+- Done and unit tested: mask interface (a pipeline that runs on a finished frame), sea clutter, ARPA, persistence, shadow, Doppler use inside persistence, mask statistics.
+- Not wired yet: the pipeline is not called by the plugin. Wiring (frame callback, polling ARPA targets) happens with the HTTP and status work in plan 05 and the controller in plan 06.
+- Sea clutter is a hard radius. A gradual falloff ("decay" in SPEC 9) is not implemented; see docs/DECISIONS-FOR-REVIEW.md D24.
+- All constants (shadow depth and strength, persistence thresholds) are first guesses. They are tuned on real weather in plan 08.
