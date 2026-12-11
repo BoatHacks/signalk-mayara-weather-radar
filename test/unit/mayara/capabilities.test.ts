@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { chooseRadar, parseCapabilities, parseRadarList } from '../../../src/mayara/capabilities'
+
+const legend = {
+  pixels: [
+    { type: 'normal', color: '#00000000' },
+    { type: 'normal', color: '#0000ffff' },
+    { type: 'normal', color: '#00ffffff' },
+    { type: 'dopplerApproaching', color: '#ff00ffff' },
+    { type: 'dopplerReceding', color: '#00ff00ff' }
+  ],
+  mediumReturn: 1
+}
+
+function caps(over: Record<string, unknown> = {}) {
+  return {
+    maxRange: 74080,
+    spokesPerRevolution: 2048,
+    maxSpokeLength: 1024,
+    hasDoppler: true,
+    legend,
+    ...over
+  }
+}
+
+describe('parseCapabilities', () => {
+  it('reads geometry, range, doppler and legend', () => {
+    const c = parseCapabilities(caps())
+    expect(c.spokesPerRevolution).toBe(2048)
+    expect(c.maxSpokeLength).toBe(1024)
+    expect(c.maxRangeM).toBe(74080)
+    expect(c.hasDoppler).toBe(true)
+    expect(c.legend.intensity[2]).toBe(255)
+  })
+
+  it('reports no Doppler when the radar says so even if the legend has Doppler pixels', () => {
+    expect(parseCapabilities(caps({ hasDoppler: false })).hasDoppler).toBe(false)
+  })
+
+  it('throws a clear error for each missing or invalid part', () => {
+    expect(() => parseCapabilities(null)).toThrow(/not an object/)
+    expect(() => parseCapabilities(caps({ spokesPerRevolution: 3 }))).toThrow(/spokesPerRevolution/)
+    expect(() => parseCapabilities(caps({ spokesPerRevolution: 'many' }))).toThrow(/spokesPerRevolution/)
+    expect(() => parseCapabilities(caps({ maxSpokeLength: 0 }))).toThrow(/maxSpokeLength/)
+    expect(() => parseCapabilities(caps({ maxSpokeLength: 100000 }))).toThrow(/maxSpokeLength/)
+    expect(() => parseCapabilities(caps({ maxRange: -1 }))).toThrow(/maxRange/)
+    expect(() => parseCapabilities(caps({ legend: undefined }))).toThrow(/legend/)
+  })
+})
+
+describe('radar list', () => {
+  const list = {
+    version: '3.4.0',
+    radars: {
+      nav1034A: { name: 'HALO 034A', brand: 'Navico', model: 'HALO24', radarIpAddress: '192.168.1.50' },
+      bad: 'oops'
+    }
+  }
+
+  it('parses entries and skips malformed ones', () => {
+    const radars = parseRadarList(list)
+    expect(radars).toEqual([{ id: 'nav1034A', name: 'HALO 034A', brand: 'Navico', model: 'HALO24' }])
+  })
+
+  it('throws when the response has no radars object', () => {
+    expect(() => parseRadarList({})).toThrow()
+    expect(() => parseRadarList(null)).toThrow()
+  })
+
+  it('chooses the only radar, the configured radar, and refuses ambiguity', () => {
+    const one = parseRadarList(list)
+    expect(chooseRadar(one, '').id).toBe('nav1034A')
+    expect(chooseRadar(one, 'nav1034A').id).toBe('nav1034A')
+    expect(() => chooseRadar(one, 'other')).toThrow(/not found/)
+    expect(() => chooseRadar([], '')).toThrow(/no radar/)
+    const two = [...one, { id: 'b', name: 'b', brand: 'x' }]
+    expect(() => chooseRadar(two, '')).toThrow(/several radars/)
+  })
+})

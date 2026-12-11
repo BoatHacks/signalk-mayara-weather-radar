@@ -27,6 +27,12 @@ export interface PluginConfig {
     url: string
     /** Radar id; empty means use the only radar found. */
     radarId: string
+    /**
+     * Open the spoke stream even while the weather switch is off. Mayara keeps the radar
+     * transmitting for as long as anyone holds a spoke stream open, so this stops the radar
+     * standing down on its own when you leave. Off by default.
+     */
+    passiveCollection: boolean
   }
   grid: {
     /** Maximum range used for the world grid, nautical miles. */
@@ -78,7 +84,7 @@ export interface PluginConfig {
 }
 
 export const DEFAULT_CONFIG: PluginConfig = {
-  mayara: { url: 'http://localhost:6502', radarId: '' },
+  mayara: { url: 'http://localhost:6502', radarId: '', passiveCollection: false },
   grid: { maxRangeNm: 24, size: 1024 },
   cadence: { preset: 'balanced', frameIntervalSec: null, windowSec: null, keepSec: 7200 },
   georeference: { maxFixAgeSec: 2 },
@@ -167,7 +173,8 @@ export function resolveConfig(raw: unknown): PluginConfig {
   return {
     mayara: {
       url: pickString(mayara.url, d.mayara.url).replace(/\/+$/, '') || d.mayara.url,
-      radarId: pickString(mayara.radarId, d.mayara.radarId)
+      radarId: pickString(mayara.radarId, d.mayara.radarId),
+      passiveCollection: pickBool(mayara.passiveCollection, d.mayara.passiveCollection)
     },
     grid: {
       maxRangeNm: pickNumber(grid.maxRangeNm, d.grid.maxRangeNm, 1, 96),
@@ -220,6 +227,15 @@ export function configSchema(): object {
             title: 'Radar id',
             description: 'Leave empty to use the only radar found.',
             default: d.mayara.radarId
+          },
+          passiveCollection: {
+            type: 'boolean',
+            title: 'Collect radar data even when the weather switch is off',
+            description:
+              'Mayara keeps the radar transmitting while any client holds the spoke stream open. ' +
+              'With this on, the plugin keeps it open and the radar will not stand down by itself. ' +
+              'Leave off unless you want weather data from a radar you operate by hand.',
+            default: d.mayara.passiveCollection
           }
         }
       },

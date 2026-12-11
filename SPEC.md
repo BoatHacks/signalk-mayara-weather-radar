@@ -71,6 +71,8 @@ A frame is **published** when a configurable number of sweeps (default: enough f
 | `navigation.headingTrue`, `navigation.position` | Signal K | Georeference each spoke at its timestamp |
 | `navigation.speedOverGround`, `navigation.courseOverGroundTrue` | Signal K | Motion compensation across a sweep |
 
+Spoke stream gating: Mayara treats an open spoke stream as "someone is watching" and keeps the radar from standing down (`autoStandby`). The plugin therefore opens the stream only while the weather switch is on, or when the user has turned on passive collection (default off), and closes it otherwise. REST reads and control writes do not count as watching.
+
 Failure behaviour: if the radar drops, publish nothing new and report `degraded`. Old frames stay available but are not labelled as latest beyond a configurable age.
 
 ## 6. API Specification

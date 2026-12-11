@@ -26,3 +26,22 @@ Written during the unattended build session that followed the plans. Each entry 
 **D5. Packaging.** Version `0.0.0`. `package-lock.json` is committed. Node engines `>=20`. CI tests on Node 20 and 22; the publish workflow uses Node 24 with OIDC and is release-triggered only, so nothing publishes until the trusted publisher is configured. `LICENSE` copied from your `signalk-stowage-mgmt` repo (Apache-2.0 text).
 
 **D6. Entry point uses `export =`** (CommonJS plugin style that Signal K expects) so the test loads it through a small default-export shim.
+
+## Plan 02: Mayara client and spoke decoder
+
+**D7. The spoke stream is gated, and passive collection is opt-in. (Important, please review.)** Signal K's radar API documentation says an open spoke stream tells Mayara "someone is watching", and Mayara uses that to decide whether an unwatched radar may stand down (`autoStandby`, a minute by default). A plugin that holds the stream open permanently would therefore keep your radar transmitting after you leave the boat, which defeats the very safeguard you cared about when we discussed unattended transmit.
+What I built: `MayaraClient.startSpokes()` and `stopSpokes()`. The stream is opened only while the weather switch is on, or when the new setting `mayara.passiveCollection` is on (default **off**). REST reads and control writes do not count as watching, so status and control reads are always fine.
+Consequence: with the weather switch off and passive collection off, the plugin does not produce weather data at all. If you operate the radar by hand and want weather from it, turn passive collection on, knowing the radar will then not stand down on its own. Added to SPEC section 5 and to the config schema.
+Undo/change: flip the default in `src/config.ts` (`passiveCollection`), or remove the gate when wiring the plugin in plan 06.
+
+**D8. How legend bytes become echo strength.** The byte is an index into the legend's `pixels`. Normal pixels get intensity proportional to their index (strongest normal pixel = 255, index 0 = no echo). Doppler pixels count as echo of medium strength (the legend's `mediumReturn` level) with a separate motion class. History trails, target borders and bytes outside the legend are ignored. All of this follows the Signal K radar API docs, not real HALO24 data. It is an assumption to check at install (plan 08).
+
+**D9. Bug caught by the first test run.** protobufjs gives an absent 64 bit field a zero value, so a spoke without a timestamp looked like it was stamped 1970. The decoder now checks whether a field was actually sent, and treats a zero timestamp as unset. A zero bearing is still a real bearing (north).
+
+**D10. Limits on untrusted input.** Frame at most 4 MiB, at most 4096 spokes per message, range at most 500 km, spoke length at most 8192 samples, spokes per revolution between 8 and 16384. The WebSocket library caps payloads at 8 MiB. These are my numbers, chosen to be far above the HALO24's real values (2048 spokes, 1024 samples) and low enough to be safe. Bad spokes are dropped and counted by reason (visible later in `/status`); nothing throws.
+
+**D11. Reconnect.** 1 s doubling to 30 s with jitter. Resets on the first message after a connect.
+
+**D12. Client has no write calls at all.** Controls and targets are plain GETs and returned untyped, because their real shape depends on the radar and I could not look at a live one. Writes arrive in plan 06 inside the weather controller only.
+
+**D13. Not done, on purpose.** I wrote `scripts/fetch-mayara-fixture.mjs` but did **not run it** (it downloads Mayara's HALO24 capture) and did not install or start `mayara-server`. So the integration replay test and the findings about the real stream (SPEC 13.1 and 13.2 "verify") are still open. Everything here is verified against synthetic data only.

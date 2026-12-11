@@ -23,6 +23,12 @@ describe('resolveConfig', () => {
     expect(c.weatherSwitch.modeName).toBe('')
   })
 
+  it('does not hold the spoke stream open unless asked to', () => {
+    expect(resolveConfig({}).mayara.passiveCollection).toBe(false)
+    expect(resolveConfig({ mayara: { passiveCollection: true } }).mayara.passiveCollection).toBe(true)
+    expect(resolveConfig({ mayara: { passiveCollection: 'yes' } }).mayara.passiveCollection).toBe(false)
+  })
+
   it('applies provided values', () => {
     const c = resolveConfig({
       mayara: { url: 'http://tinarasia:6502/', radarId: 'radar-1' },
