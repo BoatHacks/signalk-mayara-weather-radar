@@ -45,3 +45,23 @@ Undo/change: flip the default in `src/config.ts` (`passiveCollection`), or remov
 **D12. Client has no write calls at all.** Controls and targets are plain GETs and returned untyped, because their real shape depends on the radar and I could not look at a live one. Writes arrive in plan 06 inside the weather controller only.
 
 **D13. Not done, on purpose.** I wrote `scripts/fetch-mayara-fixture.mjs` but did **not run it** (it downloads Mayara's HALO24 capture) and did not install or start `mayara-server`. So the integration replay test and the findings about the real stream (SPEC 13.1 and 13.2 "verify") are still open. Everything here is verified against synthetic data only.
+
+## Plan 03: Georeferencing and world grid
+
+**D14. Exact end points instead of a flat approximation.** Placing samples with one local scale factor is off by roughly 200 m at 24 nm and 45 degrees latitude (more than two cells). Each spoke instead gets an exact great circle end point, converted to mercator, and its samples are placed along the straight line between start and end. Remaining error is a few tens of metres at the edge of range, well inside one 87 m cell. Tested against an independent great circle sampler at four latitudes.
+
+**D15. Far range is widened.** With 2048 spokes, neighbouring spokes are further apart than one cell beyond about 15 nm, which would leave gaps. Samples are drawn as short strokes across the spoke where needed. A test checks that a ring at 40 km is one unbroken line.
+
+**D16. Frame rules.** Only the last window of each interval is merged (30 s of every 60 s in the balanced preset). A frame needs at least one revolution of spokes and at least one observed cell, otherwise it is skipped and counted. After a long silence it does not emit a burst of catch-up frames.
+
+**D17. Clock skew.** A spoke's own timestamp is only trusted when it is within 2 s of the arrival time. Otherwise arrival time is used. This guards against Mayara and Signal K running on machines with different clocks.
+
+**D18. Grid housekeeping.** The window re-centres on the vessel once it is 8 cells (about 700 m) off centre. If the vessel moves more than 2 degrees of latitude, the grid restarts, because the cell size is fixed for one latitude.
+
+**D19. Quality plane starts with one flag.** Only `observed` is set here. Masks (plan 04) add clutter, target, shadow and stationary flags. A cell with no flags is "not observed", which is deliberately different from "observed, no echo".
+
+**D20. Two radii.** Ground distances use the mean Earth radius (6371008.8 m), mercator uses the Web Mercator radius (6378137 m). The 0.1 % difference is folded into the cell size, so a cell is the intended ground size.
+
+**D21. Throughput.** About 112 ms per revolution on this PC, about 4.5 % of a core. The worker thread option from ARCHITECTURE 2.4 stays unused. Pi figures are not measured yet.
+
+**D22. Tests.** Two failures on the first run were mistakes in my tests (a floating point zero, and a target whose near edge was inside the range limit I was testing). While writing a test I also found a real gap, a window where every sample is "not echo data" would have emitted an empty frame, and fixed it in the code (D16).
