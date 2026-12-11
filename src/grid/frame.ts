@@ -1,3 +1,4 @@
+import type { MaskStats } from './masks/index'
 import type { GridSpec } from './world-grid'
 
 /** One finished observation: what the radar saw over the accumulation window. SPEC 4. */
@@ -17,4 +18,6 @@ export interface EchoFrame {
   rangeM: number
   /** Spokes merged into this frame. */
   spokes: number
+  /** What the masks flagged, once the mask pipeline has run on this frame. */
+  masks?: MaskStats
 }

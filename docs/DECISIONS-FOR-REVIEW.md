@@ -84,3 +84,19 @@ The averages live in memory only, so after every restart the land is relearned f
 **D29. Targets from Mayara use bearing and distance.** The ARPA position in the Signal K radar API gives true bearing and distance from own ship, so I place targets relative to the vessel position of the frame instead of using their latitude and longitude, which is only present with GPS.
 
 **D30. New setting `masks.persistenceMinutes`** (default 15, allowed 1 to 240).
+
+## Plan 05: Frames, tiles and HTTP
+
+**D31. API paths.** Relative to the mount point (`http://127.0.0.1:3910` or `/plugins/signalk-mayara-weather-radar`): `GET /status`, `GET /products`, `GET /products/echo/latest`, `GET /products/echo/times`, `GET /tiles/echo/{observedAtMs}/{z}/{x}/{y}.png[?format=data]`. A tile is asked for by the exact frame time from `latest` or `times`; there is no "nearest frame" lookup, so a tile URL always means one picture. Zoom 4 to 14 is served, everything else 404.
+
+**D32. Two tile formats.** `rgba` (default) is a picture: palette colours for echo, sea clutter, ships and stationary echo hidden, quiet shadowed cells grey, unobserved transparent. `data` is for programs: R intensity, G quality flags, B Doppler class, A 255 where observed. That keeps "no data" apart from "no echo" for anything that wants to compute on the tiles, and lets you see the masks at work. The palette is 8 bands of relative intensity, my own choice, deliberately not a dBZ colour scale so nobody mistakes it for calibrated rain.
+
+**D33. Plugin route can be read-only now.** server-api 2.38 has `router.access('readonly')`, which I had not known when we chose the loopback listener. The plugin-route transport uses it when the server offers it (falling back to admin-only on older servers). Loopback stays the default, because Storm Intelligence fetching from the server side would still need a read-only token unless the server allows read-only access without login. Worth a second look on the boat: if your server allows that, the plugin route is the cleaner option and no extra port is needed.
+
+**D34. No express types.** Instead of adding `@types/express` I typed the few request and response members used. Routes are explicit paths, not a wildcard, so they work on Express 4 and 5.
+
+**D35. Tile cache.** Rendered tiles are kept per frame (frames never change) and dropped with the frame, capped at 1500 tiles in total (roughly 10 to 40 MB depending on content). Not measured on the Pi.
+
+**D36. A busy port is a plugin error,** shown in the admin UI, and the plugin keeps running without the tile service. It does not try another port, because Storm Intelligence is configured with a fixed one.
+
+**D37. Tests open a real socket.** The plugin entry test starts the plugin with defaults, which binds 127.0.0.1:3910 for a moment. If something else holds that port on a CI runner the test still passes (the error path is taken), it only logs.

@@ -58,6 +58,7 @@ export class MaskPipeline {
     for (let i = 0; i < frame.quality.length; i++) {
       if (((frame.quality[i] as number) & Q_OBSERVED) !== 0) stats.observed++
     }
+    frame.masks = stats
     return stats
   }
 }

@@ -20,14 +20,20 @@ Store finished frames, render them as map tiles, and serve products, latest, til
 - Manual: look at tiles in a browser against a map for sanity (not a test).
 
 ## Implementation Steps
-- [ ] `frames/frame-store.ts`
-- [ ] `render/palette.ts` and `render/tile-renderer.ts`
-- [ ] `http/routes.ts` and `http/server.ts` (loopback listener, router alternative)
-- [ ] Product catalogue (id `echo`, units text "relative echo intensity", attribution)
-- [ ] `status` with state, coverage, masked fractions, and weather-mode info once plan 06 lands
+- [x] `frames/frame-store.ts`
+- [x] `render/palette.ts` and `render/tile-renderer.ts`
+- [x] `http/routes.ts` and `http/server.ts` (loopback listener, router alternative)
+- [x] Product catalogue (id `echo`, units text "relative echo intensity", attribution)
+- [x] `status` with state, coverage, masked fractions, and weather-mode info once plan 06 lands
 
 ## Files to Create/Modify
 `src/frames/*.ts`, `src/render/*.ts`, `src/http/*.ts`, `test/unit/render/*.test.ts`, `test/unit/http/*.test.ts`
 
 ## Open items
 - None. Transport decided (loopback default, plugin route as alternative); default port 3910 is configurable.
+
+## Status notes
+
+- Done and unit tested: frame store, palette, tile renderer (`rgba` picture and `data` format), tile cache, read-only API (`http/api.ts` instead of `routes.ts`, one pure handler used by both transports), loopback listener, plugin-route alternative, product catalogue (`src/product.ts`), status object and status line (`src/runtime.ts`).
+- The plugin now starts the tile service and reports status, but no frames reach it yet: the live pipeline (Mayara client, Signal K heading and position, accumulator, ARPA polling) is wired in plan 06 together with the spoke gating.
+- Weather-mode fields in `status` follow in plan 06.
