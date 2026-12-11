@@ -16,12 +16,12 @@ TypeScript with `tsc` to `dist/`, `vitest`, `files: ["dist"]`, `prepare` builds.
 - CI runs build and the suite on push and pull request.
 
 ## Implementation Steps
-- [ ] `package.json` (name, `signalk-node-server-plugin` keyword, `files`, scripts, Apache-2.0, repository)
-- [ ] `tsconfig.json`, `vitest.config.ts`, `.gitignore` (node_modules, dist, `*.tgz`, `fixtures/private/`)
-- [ ] `src/index.ts` and `src/config.ts` with schema and presets
-- [ ] `LICENSE` (Apache-2.0), short `README.md` (what it is, status: pre-release, safety note that it is not a safety system)
-- [ ] `.github/workflows/test.yml`; `publish.yml` present but release-triggered only
-- [ ] Package and plugin id: `signalk-mayara-weather-radar` (unscoped, decided). Check the name is free on npm before the first publish
+- [x] `package.json` (name, `signalk-node-server-plugin` keyword, `files`, scripts, Apache-2.0, repository)
+- [x] `tsconfig.json`, `vitest.config.ts`, `.gitignore` (node_modules, dist, `*.tgz`, `fixtures/private/`)
+- [x] `src/index.ts` and `src/config.ts` with schema and presets
+- [x] `LICENSE` (Apache-2.0), short `README.md` (what it is, status: pre-release, safety note that it is not a safety system)
+- [x] `.github/workflows/test.yml`; `publish.yml` present but release-triggered only
+- [x] Package and plugin id: `signalk-mayara-weather-radar` (unscoped, decided). Check the name is free on npm before the first publish
 
 ## Files to Create/Modify
 `package.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `LICENSE`, `README.md`, `src/index.ts`, `src/config.ts`, `test/unit/config.test.ts`, `.github/workflows/*.yml`

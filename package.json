@@ -1,0 +1,50 @@
+{
+  "name": "signalk-mayara-weather-radar",
+  "version": "0.0.0",
+  "description": "Signal K plugin that turns a Mayara-served marine radar (Navico HALO24) into a weather radar source for signalk-storm-intelligence",
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-category-utility",
+    "radar",
+    "weather",
+    "mayara"
+  ],
+  "author": "Tobias Rosenstock <skipper@tinar.asia>",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BoatHacks/mayara-weather-radar.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BoatHacks/mayara-weather-radar/issues"
+  },
+  "homepage": "https://github.com/BoatHacks/mayara-weather-radar#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "protobufjs": "^7.4.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@signalk/server-api": "^2.0.0",
+    "@types/node": "^20.14.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/ws": "^8.5.12",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

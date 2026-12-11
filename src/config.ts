@@ -1,0 +1,325 @@
+/**
+ * Plugin configuration: types, defaults, cadence presets, JSON schema, and
+ * resolution of the raw stored config into a complete, validated object.
+ * See SPEC section 9.
+ */
+
+export type CadencePresetName = 'responsive' | 'balanced' | 'relaxed'
+
+export interface CadencePreset {
+  /** Seconds between published frames. */
+  frameIntervalSec: number
+  /** Seconds of spokes merged into one frame. */
+  windowSec: number
+}
+
+export const CADENCE_PRESETS: Record<CadencePresetName, CadencePreset> = {
+  responsive: { frameIntervalSec: 30, windowSec: 15 },
+  balanced: { frameIntervalSec: 60, windowSec: 30 },
+  relaxed: { frameIntervalSec: 300, windowSec: 60 }
+}
+
+export type HttpTransport = 'loopback' | 'pluginRoute'
+
+export interface PluginConfig {
+  mayara: {
+    /** Base URL of mayara-server, e.g. http://localhost:6502 */
+    url: string
+    /** Radar id; empty means use the only radar found. */
+    radarId: string
+  }
+  grid: {
+    /** Maximum range used for the world grid, nautical miles. */
+    maxRangeNm: number
+    /** Grid width and height in cells. */
+    size: number
+  }
+  cadence: {
+    preset: CadencePresetName
+    /** Overrides the preset when set. */
+    frameIntervalSec: number | null
+    /** Overrides the preset when set. */
+    windowSec: number | null
+    /** Seconds of frames kept in memory. */
+    keepSec: number
+  }
+  georeference: {
+    /** Maximum age of a heading or position fix before frames stop, seconds. */
+    maxFixAgeSec: number
+  }
+  masks: {
+    seaClutter: boolean
+    /** Radius of the sea clutter ring around the vessel, metres. */
+    seaClutterRadiusM: number
+    arpa: boolean
+    persistence: boolean
+    doppler: boolean
+    shadow: boolean
+  }
+  weatherSwitch: {
+    /** Master switch. When false the plugin never writes to the radar or circuit. */
+    enabled: boolean
+    /** Signal K path of the switch that powers the radar circuit. Empty: never touched. */
+    circuitSwitchPath: string
+    /**
+     * Name of the radar Mode to set while the switch is on. Empty: Mode is not changed.
+     * The right value for a HALO24 is established at install (plan 08).
+     */
+    modeName: string
+    /** Seconds to wait for the radar to become ready before reporting degraded. */
+    warmUpTimeoutSec: number
+    /** Raise a Signal K notification while the plugin has the radar on. */
+    notify: boolean
+  }
+  http: {
+    transport: HttpTransport
+    port: number
+  }
+}
+
+export const DEFAULT_CONFIG: PluginConfig = {
+  mayara: { url: 'http://localhost:6502', radarId: '' },
+  grid: { maxRangeNm: 24, size: 1024 },
+  cadence: { preset: 'balanced', frameIntervalSec: null, windowSec: null, keepSec: 7200 },
+  georeference: { maxFixAgeSec: 2 },
+  masks: {
+    seaClutter: true,
+    seaClutterRadiusM: 400,
+    arpa: true,
+    persistence: true,
+    doppler: true,
+    shadow: true
+  },
+  weatherSwitch: {
+    enabled: false,
+    circuitSwitchPath: '',
+    modeName: '',
+    warmUpTimeoutSec: 300,
+    notify: true
+  },
+  http: { transport: 'loopback', port: 3910 }
+}
+
+export const METERS_PER_NM = 1852
+
+/** Frame cadence after applying overrides to the chosen preset. */
+export interface EffectiveCadence extends CadencePreset {
+  preset: CadencePresetName
+  keepSec: number
+}
+
+export function effectiveCadence(config: PluginConfig): EffectiveCadence {
+  const base = CADENCE_PRESETS[config.cadence.preset]
+  return {
+    preset: config.cadence.preset,
+    frameIntervalSec: config.cadence.frameIntervalSec ?? base.frameIntervalSec,
+    windowSec: config.cadence.windowSec ?? base.windowSec,
+    keepSec: config.cadence.keepSec
+  }
+}
+
+/** Ground size of one grid cell in metres, from range and grid size (grid spans +/- range). */
+export function cellSizeMeters(config: PluginConfig): number {
+  return (2 * config.grid.maxRangeNm * METERS_PER_NM) / config.grid.size
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function pickString(v: unknown, fallback: string): string {
+  return typeof v === 'string' ? v.trim() : fallback
+}
+
+function pickBool(v: unknown, fallback: boolean): boolean {
+  return typeof v === 'boolean' ? v : fallback
+}
+
+function pickNumber(v: unknown, fallback: number, min: number, max: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback
+  return Math.min(max, Math.max(min, v))
+}
+
+function pickOptionalNumber(v: unknown, min: number, max: number): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null
+  return Math.min(max, Math.max(min, v))
+}
+
+function pickEnum<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : fallback
+}
+
+/**
+ * Turns whatever the server stored into a complete config. Unknown keys are ignored,
+ * wrong types fall back to defaults, numbers are clamped to sane limits. Never throws.
+ */
+export function resolveConfig(raw: unknown): PluginConfig {
+  const d = DEFAULT_CONFIG
+  const r = isRecord(raw) ? raw : {}
+  const mayara = isRecord(r.mayara) ? r.mayara : {}
+  const grid = isRecord(r.grid) ? r.grid : {}
+  const cadence = isRecord(r.cadence) ? r.cadence : {}
+  const geo = isRecord(r.georeference) ? r.georeference : {}
+  const masks = isRecord(r.masks) ? r.masks : {}
+  const ws = isRecord(r.weatherSwitch) ? r.weatherSwitch : {}
+  const http = isRecord(r.http) ? r.http : {}
+
+  return {
+    mayara: {
+      url: pickString(mayara.url, d.mayara.url).replace(/\/+$/, '') || d.mayara.url,
+      radarId: pickString(mayara.radarId, d.mayara.radarId)
+    },
+    grid: {
+      maxRangeNm: pickNumber(grid.maxRangeNm, d.grid.maxRangeNm, 1, 96),
+      size: Math.round(pickNumber(grid.size, d.grid.size, 128, 4096))
+    },
+    cadence: {
+      preset: pickEnum(cadence.preset, ['responsive', 'balanced', 'relaxed'] as const, d.cadence.preset),
+      frameIntervalSec: pickOptionalNumber(cadence.frameIntervalSec, 5, 3600),
+      windowSec: pickOptionalNumber(cadence.windowSec, 2, 600),
+      keepSec: pickNumber(cadence.keepSec, d.cadence.keepSec, 300, 86400)
+    },
+    georeference: {
+      maxFixAgeSec: pickNumber(geo.maxFixAgeSec, d.georeference.maxFixAgeSec, 0.2, 60)
+    },
+    masks: {
+      seaClutter: pickBool(masks.seaClutter, d.masks.seaClutter),
+      seaClutterRadiusM: pickNumber(masks.seaClutterRadiusM, d.masks.seaClutterRadiusM, 0, 5000),
+      arpa: pickBool(masks.arpa, d.masks.arpa),
+      persistence: pickBool(masks.persistence, d.masks.persistence),
+      doppler: pickBool(masks.doppler, d.masks.doppler),
+      shadow: pickBool(masks.shadow, d.masks.shadow)
+    },
+    weatherSwitch: {
+      enabled: pickBool(ws.enabled, d.weatherSwitch.enabled),
+      circuitSwitchPath: pickString(ws.circuitSwitchPath, d.weatherSwitch.circuitSwitchPath),
+      modeName: pickString(ws.modeName, d.weatherSwitch.modeName),
+      warmUpTimeoutSec: pickNumber(ws.warmUpTimeoutSec, d.weatherSwitch.warmUpTimeoutSec, 10, 1800),
+      notify: pickBool(ws.notify, d.weatherSwitch.notify)
+    },
+    http: {
+      transport: pickEnum(http.transport, ['loopback', 'pluginRoute'] as const, d.http.transport),
+      port: Math.round(pickNumber(http.port, d.http.port, 1024, 65535))
+    }
+  }
+}
+
+/** JSON schema for the Signal K admin UI plugin configuration screen. */
+export function configSchema(): object {
+  const d = DEFAULT_CONFIG
+  return {
+    type: 'object',
+    properties: {
+      mayara: {
+        type: 'object',
+        title: 'Mayara server',
+        properties: {
+          url: { type: 'string', title: 'mayara-server URL', default: d.mayara.url },
+          radarId: {
+            type: 'string',
+            title: 'Radar id',
+            description: 'Leave empty to use the only radar found.',
+            default: d.mayara.radarId
+          }
+        }
+      },
+      grid: {
+        type: 'object',
+        title: 'Grid',
+        properties: {
+          maxRangeNm: { type: 'number', title: 'Maximum range (nm)', default: d.grid.maxRangeNm },
+          size: { type: 'integer', title: 'Grid size (cells per side)', default: d.grid.size }
+        }
+      },
+      cadence: {
+        type: 'object',
+        title: 'Frame cadence',
+        properties: {
+          preset: {
+            type: 'string',
+            title: 'Preset',
+            enum: ['responsive', 'balanced', 'relaxed'],
+            enumNames: ['Responsive (30 s frames)', 'Balanced (60 s frames)', 'Relaxed (5 min frames)'],
+            default: d.cadence.preset
+          },
+          frameIntervalSec: { type: 'number', title: 'Frame interval override (s)' },
+          windowSec: { type: 'number', title: 'Accumulation window override (s)' },
+          keepSec: { type: 'number', title: 'History kept in memory (s)', default: d.cadence.keepSec }
+        }
+      },
+      georeference: {
+        type: 'object',
+        title: 'Georeferencing',
+        properties: {
+          maxFixAgeSec: {
+            type: 'number',
+            title: 'Maximum age of heading/position (s)',
+            default: d.georeference.maxFixAgeSec
+          }
+        }
+      },
+      masks: {
+        type: 'object',
+        title: 'Masks',
+        properties: {
+          seaClutter: { type: 'boolean', title: 'Mask sea clutter near the vessel', default: d.masks.seaClutter },
+          seaClutterRadiusM: {
+            type: 'number',
+            title: 'Sea clutter radius (m)',
+            default: d.masks.seaClutterRadiusM
+          },
+          arpa: { type: 'boolean', title: 'Mask ARPA targets', default: d.masks.arpa },
+          persistence: { type: 'boolean', title: 'Mask stationary returns (land, fixed objects)', default: d.masks.persistence },
+          doppler: { type: 'boolean', title: 'Use Doppler to separate rain from clutter', default: d.masks.doppler },
+          shadow: { type: 'boolean', title: 'Mark shadowed areas as unknown', default: d.masks.shadow }
+        }
+      },
+      weatherSwitch: {
+        type: 'object',
+        title: 'Weather mode switch',
+        description:
+          'When enabled, the plugin may switch on the radar circuit, set transmit and apply weather settings, ' +
+          'and restores only what it changed when it stops. When disabled the plugin never writes to the radar.',
+        properties: {
+          enabled: { type: 'boolean', title: 'Enable weather mode switch', default: d.weatherSwitch.enabled },
+          circuitSwitchPath: {
+            type: 'string',
+            title: 'Radar circuit switch (Signal K path)',
+            description: 'Leave empty if the plugin must never switch the radar circuit.',
+            default: d.weatherSwitch.circuitSwitchPath
+          },
+          modeName: {
+            type: 'string',
+            title: 'Radar mode to use for weather',
+            description: 'Leave empty to leave the radar mode unchanged.',
+            default: d.weatherSwitch.modeName
+          },
+          warmUpTimeoutSec: {
+            type: 'number',
+            title: 'Warm-up timeout (s)',
+            default: d.weatherSwitch.warmUpTimeoutSec
+          },
+          notify: {
+            type: 'boolean',
+            title: 'Raise a notification while the plugin has the radar on',
+            default: d.weatherSwitch.notify
+          }
+        }
+      },
+      http: {
+        type: 'object',
+        title: 'Tile server',
+        properties: {
+          transport: {
+            type: 'string',
+            title: 'Transport',
+            enum: ['loopback', 'pluginRoute'],
+            enumNames: ['Loopback listener (127.0.0.1)', 'Signal K plugin route (admin only)'],
+            default: d.http.transport
+          },
+          port: { type: 'integer', title: 'Loopback port', default: d.http.port }
+        }
+      }
+    }
+  }
+}
