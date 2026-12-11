@@ -100,3 +100,34 @@ The averages live in memory only, so after every restart the land is relearned f
 **D36. A busy port is a plugin error,** shown in the admin UI, and the plugin keeps running without the tile service. It does not try another port, because Storm Intelligence is configured with a fixed one.
 
 **D37. Tests open a real socket.** The plugin entry test starts the plugin with defaults, which binds 127.0.0.1:3910 for a moment. If something else holds that port on a CI runner the test still passes (the error path is taken), it only logs.
+
+## Plan 06: Weather mode controller and live wiring
+
+**D38. Please review: how the controller writes.** The controller is the only code with write calls. With the weather switch on, it does this, in order, and stops early if the plugin is stopped:
+1. If a circuit switch path is set and the switch reads "off": switch it on. If the switch state cannot be read, it is left alone.
+2. Wait up to the warm-up time for Mayara to report the radar in standby or transmit.
+3. If in standby: set transmit.
+4. If a mode is configured and the radar has a `mode` control showing something else: set it.
+Before each write, the change and the value found before are added to the snapshot file. If the snapshot cannot be written, the write does not happen.
+
+**D39. Please review: the one write with the switch off.** With the switch off and no snapshot, there are no writes, proven by tests at controller and at plugin level (no PUT, no circuit write, no spoke stream). The single exception is turning the switch off: that restarts the plugin with the switch off, finds the snapshot, and undoes the plugin's own changes, under the same rule as on stop. Without that exception, turning the switch off could never restore anything.
+
+**D40. Restore rule as built.** All or nothing: if any value the plugin set now reads differently, nothing is restored and the snapshot is deleted. "Preparing" counts as "transmit" (the radar on its way after our command). If the radar cannot be read at all (Mayara down, circuit off), nothing is undone, the snapshot is kept, and the next start tries again. If an undo write fails part way, the snapshot keeps only what is still to undo.
+
+**D41. Restart with the switch still on.** If a snapshot is found and everything still matches, the plugin resumes without writing (no power cycle). If something differs, it lets go ("released") and writes nothing until the switch is turned off and on again. A normal plugin stop does restore, so a server restart with the switch on turns the radar back to standby and then on again. That is what SPEC says ("restore on stop"), but it means a short gap in the picture at every server restart. Alternative: do not restore on stop, only on switch-off. Your call.
+
+**D42. Someone else changes the radar while active.** Checked every 15 s. The plugin lets go without writing, clears the notification, deletes the snapshot, and shows "released" in status. It does not fight the other user.
+
+**D43. Mode setting.** `weatherSwitch.modeName` accepts HALO mode names (Custom, Harbour/Harbor, Offshore, Buoy, Weather, Bird, Bird+) or a number. Default stays empty (mode untouched). Weather = 4 comes from Mayara's source. I did not pick Weather as the default because I do not know yet whether HALO Weather mode is better or worse for our purpose (it is tuned for a human looking at rain on a screen, and may change gain and rain filtering in ways that matter for the masks).
+
+**D44. Circuit switch writes keep the type the switch reports** (1/0 when it reports numbers, true/false otherwise), through a Signal K PUT. A PUT answered with status 400 or higher counts as failed. Unverified against the boat's switches.
+
+**D45. Notification.** Raised only when the plugin actually changed something (not when the radar was already set up). Uses the server's notifications API when present, otherwise a plain delta on `notifications.radar.weatherMode` with state `warn`. Cleared on restore or release.
+
+**D46. Stop and start do not overlap.** The plugin's stop is asynchronous (it may be restoring). A following start waits for it before the new controller looks at the snapshot.
+
+**D47. Signal K navigation timing.** Heading and position are stamped with their arrival time, not the delta's timestamp, so they share one clock with spoke arrival times. Heading is converted from radians to degrees.
+
+**D48. A corrupt snapshot file blocks writes.** It is reported as a plugin error, the file is left in place, and arming fails safely because a new snapshot cannot be created over it. You would delete it by hand after checking the radar.
+
+**D49. Mayara write API, read not tried.** I read Mayara's docs and its REST tests on GitHub (reading only, nothing posted). Power is a numeric control (0 off, 1 standby, 2 transmit, 3 preparing, 4 fault); writes are `PUT .../radars/{id}/controls/{cid}` with `{"value": n}`. Mayara's REST API seems to have no authentication of its own, so anything on the boat network that can reach port 6502 could do the same.

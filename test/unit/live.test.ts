@@ -1,0 +1,129 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveConfig } from '../../src/config'
+import { LivePipeline } from '../../src/live'
+import type { MayaraClient } from '../../src/mayara/client'
+import type { Spoke } from '../../src/mayara/decoder'
+import { Runtime } from '../../src/runtime'
+import { sweep, testPixelMap } from '../synthetic/spokes'
+
+function fakeClient(opts: { failDiscover?: number } = {}) {
+  let fails = opts.failDiscover ?? 0
+  const spokeCbs: ((s: Spoke[]) => void)[] = []
+  const calls: string[] = []
+  const client = {
+    calls,
+    emit: (s: Spoke[]) => spokeCbs.forEach((cb) => cb(s)),
+    onSpokes: (cb: (s: Spoke[]) => void) => (spokeCbs.push(cb), () => undefined),
+    onState: () => () => undefined,
+    getRadar: () => ({ id: 'nav1', name: 'HALO24', brand: 'Navico' }),
+    getState: () => 'idle',
+    getRejectTotals: () => ({}),
+    getTargets: async () => ({ targets: [] }),
+    discover: async () => {
+      calls.push('discover')
+      if (fails-- > 0) throw new Error('ECONNREFUSED')
+      return {
+        radar: { id: 'nav1', name: 'HALO24', brand: 'Navico' },
+        capabilities: { spokesPerRevolution: 360, maxSpokeLength: 256, maxRangeM: 44_448, hasDoppler: true, legend: testPixelMap() }
+      }
+    },
+    startSpokes: () => calls.push('startSpokes'),
+    stopSpokes: () => calls.push('stopSpokes')
+  }
+  return client
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0))
+
+describe('LivePipeline', () => {
+  let live: LivePipeline | undefined
+  afterEach(() => {
+    live?.stop()
+    vi.useRealTimers()
+  })
+
+  it('opens the spoke stream only when asked to', async () => {
+    const client = fakeClient()
+    live = new LivePipeline({ config: resolveConfig({}), client: client as unknown as MayaraClient, runtime: new Runtime(resolveConfig({})) })
+    live.start()
+    live.setStreaming(false)
+    await flush()
+    expect(client.calls.filter((c) => c === 'startSpokes')).toEqual([])
+    live.setStreaming(true)
+    expect(client.calls.at(-1)).toBe('startSpokes')
+    live.setStreaming(false)
+    expect(client.calls.at(-1)).toBe('stopSpokes')
+  })
+
+  it('applies a streaming wish made before the radar was found', async () => {
+    const client = fakeClient()
+    live = new LivePipeline({ config: resolveConfig({}), client: client as unknown as MayaraClient, runtime: new Runtime(resolveConfig({})) })
+    live.setStreaming(true)
+    expect(client.calls).toEqual([])
+    live.start()
+    await flush()
+    expect(client.calls).toEqual(['discover', 'startSpokes'])
+  })
+
+  it('retries discovery and reports why it is waiting', async () => {
+    vi.useFakeTimers()
+    const client = fakeClient({ failDiscover: 2 })
+    const rt = new Runtime(resolveConfig({}))
+    live = new LivePipeline({ config: resolveConfig({}), client: client as unknown as MayaraClient, runtime: rt, discoverRetryMs: 1000 })
+    live.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rt.status().reason).toMatch(/radar not found yet: ECONNREFUSED/)
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(client.calls.filter((c) => c === 'discover')).toHaveLength(3)
+    expect(live.stats().accumulator).not.toBeNull()
+  })
+
+  it('places spokes with Signal K heading (radians) and position, and produces frames', async () => {
+    let now = 0
+    const cfg = resolveConfig({ cadence: { preset: 'responsive' } })
+    const rt = new Runtime(cfg, () => now)
+    const client = fakeClient()
+    live = new LivePipeline({ config: cfg, client: client as unknown as MayaraClient, runtime: rt, now: () => now })
+    live.setStreaming(true)
+    live.start()
+    await flush()
+    const vessel = { lat: 45, lon: 10, headingDeg: 90 }
+    const spokes = sweep([{ lat: 45, lon: 10.05, radiusM: 1500, value: 15 }], vessel, { spokesPerRevolution: 360, samplesPerSpoke: 256, rangeM: 10_000 })
+
+    // the first call anchors the cadence: frames close at 30 s, 60 s, ...
+    now = 0
+    client.emit([])
+    // inside the collection window (last 15 s of each 30 s), but no heading or position yet
+    now = 20_000
+    client.emit(spokes)
+    const before = live.stats().accumulator
+    expect((before?.noPosition ?? 0) + (before?.noHeading ?? 0)).toBe(360)
+
+    for (now = 32_000; now <= 58_000; now += 1000) {
+      live.heading(Math.PI / 2)
+      live.position({ latitude: 45, longitude: 10 })
+      if (now >= 46_000) client.emit(spokes.map((s) => ({ ...s, timeMs: undefined })))
+    }
+    now = 60_000
+    live.heading(Math.PI / 2)
+    live.position({ latitude: 45, longitude: 10 })
+    client.emit([])
+    const st = rt.status()
+    expect(live.stats().accumulator?.spokesUsed).toBeGreaterThan(0)
+    expect(st.frames.produced).toBeGreaterThan(0)
+  })
+
+  it('ignores garbage navigation values', async () => {
+    const client = fakeClient()
+    live = new LivePipeline({ config: resolveConfig({}), client: client as unknown as MayaraClient, runtime: new Runtime(resolveConfig({})) })
+    live.start()
+    await flush()
+    expect(() => {
+      live?.heading('north')
+      live?.heading(Number.NaN)
+      live?.position(null)
+      live?.position({ latitude: 95, longitude: 0 })
+      live?.position({ latitude: '45', longitude: 10 })
+    }).not.toThrow()
+  })
+})

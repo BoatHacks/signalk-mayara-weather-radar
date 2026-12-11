@@ -17,7 +17,14 @@ interface RouteRegistrar {
   get(path: string, handler: (req: MinimalRequest, res: MinimalResponse) => void): unknown
 }
 import { configSchema, resolveConfig, type PluginConfig } from './config'
+import { LivePipeline } from './live'
+import { MayaraClient } from './mayara/client'
+import { MayaraControls } from './mayara/controls'
 import { Runtime } from './runtime'
+import { SignalKCircuit, SignalKNotifier } from './sk/bridge'
+import { WeatherModeController } from './weather/controller'
+import { FileSnapshotStore } from './weather/snapshot'
+import { resolveModeValue } from './weather/types'
 
 const PLUGIN_ID = 'signalk-mayara-weather-radar'
 
@@ -25,6 +32,9 @@ export = function createPlugin(app: ServerAPI): Plugin {
   let config: PluginConfig | undefined
   let runtime: Runtime | undefined
   let statusTimer: ReturnType<typeof setInterval> | undefined
+  let teardown: (() => Promise<void>) | undefined
+  /** Finishes before the next start touches the radar, so restore and re-arm never overlap. */
+  let pendingStop: Promise<void> = Promise.resolve()
 
   const plugin: Plugin = {
     id: PLUGIN_ID,
@@ -35,9 +45,10 @@ export = function createPlugin(app: ServerAPI): Plugin {
     schema: () => configSchema(),
 
     start(rawConfig: object) {
-      config = resolveConfig(rawConfig)
-      app.debug(`starting with radar at ${config.mayara.url}`)
-      const rt = new Runtime(config)
+      const cfg = resolveConfig(rawConfig)
+      config = cfg
+      app.debug(`starting with radar at ${cfg.mayara.url}`)
+      const rt = new Runtime(cfg)
       runtime = rt
       rt.setState('waiting', 'waiting for radar data')
 
@@ -54,20 +65,80 @@ export = function createPlugin(app: ServerAPI): Plugin {
           app.setPluginError(`Tile service could not start: ${msg}`)
         })
 
+      // ---- radar input ----
+      const client = new MayaraClient({
+        baseUrl: cfg.mayara.url,
+        radarId: cfg.mayara.radarId,
+        log: { debug: (m) => app.debug(m), error: (m) => app.error(m) }
+      })
+      const live = new LivePipeline({ config: cfg, client, runtime: rt, log: (m) => app.debug(m) })
+      const subs: (() => void)[] = []
+      const bundle = (app as Partial<ServerAPI>).streambundle
+      if (bundle) {
+        subs.push(bundle.getSelfStream('navigation.headingTrue' as never).onValue((v: unknown) => live.heading(v)))
+        subs.push(bundle.getSelfStream('navigation.position' as never).onValue((v: unknown) => live.position(v)))
+      }
+      live.start()
+      // The stream is open only while it is wanted: an open stream keeps the radar from standing down.
+      live.setStreaming(cfg.weatherSwitch.enabled || cfg.mayara.passiveCollection)
+
+      // ---- weather mode switch ----
+      const store = new FileSnapshotStore(app.getDataDirPath())
+      if (store.unreadable()) {
+        app.setPluginError('Weather mode snapshot file is unreadable; the plugin will not change radar settings until it is removed')
+      }
+      const ctl = new WeatherModeController({
+        enabled: cfg.weatherSwitch.enabled,
+        circuitPath: cfg.weatherSwitch.circuitSwitchPath,
+        modeValue: resolveModeValue(cfg.weatherSwitch.modeName),
+        warmUpTimeoutMs: cfg.weatherSwitch.warmUpTimeoutSec * 1000,
+        radarId: () => client.getRadar()?.id ?? '',
+        radar: new MayaraControls({ baseUrl: cfg.mayara.url, radarId: () => client.getRadar()?.id }),
+        circuit: cfg.weatherSwitch.circuitSwitchPath ? new SignalKCircuit(app, cfg.weatherSwitch.circuitSwitchPath) : undefined,
+        store,
+        notifier: new SignalKNotifier(app as never, PLUGIN_ID, cfg.weatherSwitch.notify),
+        log: (m) => app.debug(m)
+      })
+      // a previous stop may still be undoing its changes: let it finish first
+      void pendingStop.then(() => (runtime === rt ? ctl.start() : undefined))
+      const monitorTimer = setInterval(() => void ctl.monitor(), 15_000)
+      monitorTimer.unref?.()
+
+      rt.setExtras(
+        () => ({ radar: live.stats(), weatherMode: ctl.status() }),
+        () => {
+          const w = ctl.getState()
+          return w === 'off' ? '' : `; weather mode ${w}`
+        }
+      )
+
       app.setPluginStatus(rt.statusLine())
       statusTimer = setInterval(() => {
         if (runtime === rt && rt.status().state !== 'degraded') app.setPluginStatus(rt.statusLine())
       }, 10_000)
       statusTimer.unref?.()
+
+      teardown = async () => {
+        clearInterval(monitorTimer)
+        for (const u of subs) u()
+        live.stop()
+        await ctl.stop()
+        await rt.stop()
+      }
     },
 
     stop() {
       if (statusTimer) clearInterval(statusTimer)
       statusTimer = undefined
-      const rt = runtime
       runtime = undefined
       config = undefined
-      void rt?.stop()
+      const t = teardown
+      teardown = undefined
+      if (t) {
+        pendingStop = pendingStop.then(t).catch((e: unknown) => {
+          app.error(`stop failed: ${e instanceof Error ? e.message : String(e)}`)
+        })
+      }
     },
 
     // Used only when http.transport is "pluginRoute". Opened to read-only users where the

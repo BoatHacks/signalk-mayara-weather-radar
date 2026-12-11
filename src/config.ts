@@ -317,7 +317,7 @@ export function configSchema(): object {
           modeName: {
             type: 'string',
             title: 'Radar mode to use for weather',
-            description: 'Leave empty to leave the radar mode unchanged.',
+            description: 'HALO mode name (Custom, Harbour, Offshore, Buoy, Weather, Bird, Bird+) or the number Mayara uses. Leave empty to leave the radar mode unchanged.',
             default: d.weatherSwitch.modeName
           },
           warmUpTimeoutSec: {

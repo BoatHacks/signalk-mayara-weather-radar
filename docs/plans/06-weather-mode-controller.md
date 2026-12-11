@@ -29,12 +29,12 @@ Pure state machine tests with fake Mayara and fake Signal K bridge:
 These tests are the main safety evidence for the plugin, so they are written first.
 
 ## Implementation Steps
-- [ ] Define `ControlWriter` and `CircuitSwitch` interfaces (fakes first)
-- [ ] `weather/snapshot.ts` (versioned, atomic write)
-- [ ] `weather/controller.ts` state machine
-- [ ] Mayara control writes (power, Mode, weather controls) in `mayara/controls.ts`
-- [ ] `sk/notifications.ts` and `sk/bridge.ts` circuit PUT
-- [ ] Status integration
+- [x] Define `ControlWriter` and `CircuitSwitch` interfaces (fakes first)
+- [x] `weather/snapshot.ts` (versioned, atomic write)
+- [x] `weather/controller.ts` state machine
+- [x] Mayara control writes (power, Mode, weather controls) in `mayara/controls.ts`
+- [x] `sk/notifications.ts` and `sk/bridge.ts` circuit PUT
+- [x] Status integration
 
 ## Files to Create/Modify
 `src/weather/*.ts`, `src/mayara/controls.ts`, `src/sk/*.ts`, `test/unit/weather/*.test.ts`
@@ -43,3 +43,11 @@ These tests are the main safety evidence for the plugin, so they are written fir
 - Which Mode preset and control values count as weather on the HALO24 (found in plan 08).
 - Final notification path and wording (provisional: `notifications.radar.weatherMode`, state `warn`; emission is a setting, default on).
 - Circuit switch write mechanism and warm-up default (install time).
+
+## Status notes
+
+- Done and unit tested: ports (`weather/types.ts`), snapshot store (file and memory), controller state machine, Mayara control reads and writes (`mayara/controls.ts`), Signal K circuit switch and notification (`sk/bridge.ts`), status integration.
+- Also done here, because the controller needs it: the live pipeline (`src/live.ts`) that connects Mayara discovery, the spoke stream, Signal K heading and position, the accumulator, ARPA polling and the runtime, and the spoke stream gating. The plugin now runs end to end, but nothing of it has seen a real radar yet.
+- The Mayara write API was read from Mayara's own docs and REST tests (PUT `.../controls/{id}` with `{"value": n}`; power 1 standby, 2 transmit; HALO `mode` list with Weather = 4). Not tried against a real Mayara.
+- Mutation check: disabling the "someone changed it" comparison makes 4 controller tests fail.
+- Open for plan 08: circuit switch write behaviour on the boat, warm-up time, whether Weather mode is the right setting, notification wording.

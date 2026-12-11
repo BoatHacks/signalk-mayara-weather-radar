@@ -23,6 +23,8 @@ export class Runtime {
   private framesIn = 0
   private lastMaskStats: EchoFrame['masks']
   private readonly startedAt: number
+  private extras: () => Record<string, unknown> = () => ({})
+  private lineSuffix: () => string = () => ''
 
   constructor(
     private readonly config: PluginConfig,
@@ -49,6 +51,12 @@ export class Runtime {
     if (this.config.http.transport !== 'loopback') return undefined
     this.listener = await startListener(this.apiContext(), this.config.http.port, log)
     return this.listener.port
+  }
+
+  /** Adds sections (radar, weather mode) to the status object, and a suffix to the status line. */
+  setExtras(extras: () => Record<string, unknown>, lineSuffix: () => string = () => ''): void {
+    this.extras = extras
+    this.lineSuffix = lineSuffix
   }
 
   setState(state: RuntimeState, reason: string): void {
@@ -79,12 +87,17 @@ export class Runtime {
         latestAgeSec: latest ? Math.round((this.now() - latest.observedAt) / 1000) : null
       },
       masks: this.lastMaskStats ?? null,
-      cachedTiles: this.tiles.cachedTiles()
+      cachedTiles: this.tiles.cachedTiles(),
+      ...this.extras()
     }
   }
 
   /** One line for the Signal K admin UI. */
   statusLine(): string {
+    return this.baseLine() + this.lineSuffix()
+  }
+
+  private baseLine(): string {
     const s = this.status()
     if (this.state === 'ok' && s.frames.latestAgeSec !== null) {
       return `OK, latest frame ${s.frames.latestAgeSec} s old, ${s.frames.stored} stored`
