@@ -2,9 +2,22 @@
 
 Written during the unattended build session that followed the plans. Each entry is a choice I made without asking, why, and how to undo it. Newest plan at the bottom. Review, then delete entries you have accepted or move the important ones into SPEC section 12.
 
+## Start here
+
+State at the end of the session: plans 01 to 07 are built and committed, 211 unit tests pass, the build is clean. Plan 08 (install and tuning on the boat) is not started. Nothing has run against a real radar, a real Mayara or a real Storm Intelligence yet.
+
+The entries that most need your eyes, in order:
+
+1. **D50**: the plugin now outlines storm cells, which reverses SPEC decision 1. Storm Intelligence turned out to take cells only as polygons from its source.
+2. **D38 to D42**: exactly what the weather switch writes, when, and how it undoes it. D41 has a question for you (restore on every stop, or only on switch-off).
+3. **D26**: stationary echo detection could hide a storm that sits still for half an hour.
+4. **D52**: cells carry no severity, so Storm Intelligence treats all of them as severe.
+5. **D33**: plugin routes can be opened read-only on server-api 2.38, which may make the loopback listener unnecessary.
+6. `docs/drafts/si-upstream-issue.md`: draft issue for Storm Intelligence, in your voice, not posted.
+
 ## Ground rules I kept to
 
-- Commits only. **Nothing was pushed.** The branch is ahead of `origin/main` by one commit per plan plus the docs commit.
+- Commits only. **Nothing was pushed.** The branch is 8 commits ahead of `origin/main` (docs, then one per plan 01 to 07), plus this summary.
 - No outreach to anyone (no issues, PRs or comments on OpenFairWind or Mayara).
 - No changes to the boat, the radar, tinarasia, npm or GitHub settings. Plan 08 needs you present and is not started.
 - Dependencies were installed with `npm install` on this PC only.
