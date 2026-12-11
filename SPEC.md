@@ -31,7 +31,9 @@ The plugin:
 | Spoke | One radial of echo intensity samples at one bearing, from Mayara |
 | Sweep | One full antenna rotation (about 360 degrees of spokes) |
 | World grid | Fixed lat/lon-anchored raster the sweeps are accumulated into |
-| Rain product | The plugin's single raster product: relative precipitation intensity, 0..255 |
+| Provider | A data source as SI sees it, with a stable machine id (SI's built-ins: `radar-dpc`, `dwd`, `rainviewer`). Ours: `mayara-weather-radar` |
+| Product | One image layer offered by a provider, with its own id. SI refers to it as `provider:PRODUCT`. Ours: a single product `echo` (SI reference `mayara-weather-radar:ECHO`) |
+| Echo | The `echo` product's content: relative radar echo intensity, 0..255, not rain rate or reflectivity |
 | Shadow | Region behind heavy rain where X-band energy is attenuated, so "no echo" does not mean "no weather" |
 | SI | `signalk-storm-intelligence` |
 | Cell | A storm cell as tracked by SI (this plugin does not track cells) |
@@ -54,7 +56,7 @@ A frame is **published** when a configurable number of sweeps (default: enough f
 ## 4. Data Model
 
 - **RainFrame**: `observedAt`, `bounds` (lat/lon), `resolutionMeters`, `rangeMeters`, intensity raster (uint8), quality raster (uint8: valid, clutter-masked, target-masked, shadowed, out of range).
-- **Product** `rain-relative`: kind raster, quantity "relative echo intensity", units "dimensionless (0..255)", cadence = frame interval, attribution "Own-ship radar via Mayara".
+- **Product** `echo` (provider `mayara-weather-radar`): kind raster, quantity "relative echo intensity", units "dimensionless (0..255)", cadence = frame interval, attribution "Own-ship radar via Mayara".
 - **Tile**: 256 px PNG in web-mercator XYZ for a requested frame, as SI's chart interface consumes.
 - Published to Signal K for diagnostics (not for SI): coverage radius, last frame time, masked fraction.
 
@@ -78,7 +80,7 @@ Failure behaviour: if the radar drops, publish nothing new and report `degraded`
 The plugin serves, on the Signal K server under its plugin route:
 
 - `GET /plugins/mayara-weather-radar/products` : product catalogue (id, kind, quantity, units, bounds, zoom range, attribution).
-- `GET /plugins/mayara-weather-radar/latest?product=rain-relative` : latest observation frame time and metadata (`observedAt`, `bounds`, `rangeMeters`).
+- `GET /plugins/mayara-weather-radar/latest?product=echo` : latest observation frame time and metadata (`observedAt`, `bounds`, `rangeMeters`).
 - `GET /plugins/mayara-weather-radar/tiles/{product}/{time}/{z}/{x}/{y}.png`.
 - `GET /plugins/mayara-weather-radar/status` : state, coverage, masking stats.
 
@@ -105,7 +107,9 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 - Persistence-based mask for stationary returns, ARPA mask on/off.
 - Doppler use on/off.
 - Shadow detection on/off.
-- Radar gain/sea/rain settings are the user's responsibility in Mayara. The plugin may warn when settings look unsuitable for weather, but does not change them in MVP.
+- Cadence preset: Responsive (30 s frames), Balanced (60 s, default), Relaxed (5 min). Each sets frame interval and accumulation window; both stay individually overridable.
+- Weather mode switch (off by default): see 13.3.
+- Radar gain/sea/rain settings are otherwise the user's responsibility in Mayara. The plugin warns when settings look unsuitable for weather.
 
 ## 10. MVP Scope
 
@@ -141,11 +145,57 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 4. **World-fixed grid via Signal K heading/position.** Lets cells persist as the boat moves and produces frames SI can track across time. Cost: depends on good heading and position data and their latency.
 5. **Relative intensity only.** No attempt to calibrate to rain rate. Calibration across gain, range and attenuation is not defensible.
 
-## 13. Open Questions
+## 13. Open Questions and Defaults
 
-- Which Signal K paths for diagnostics, if any, and what Mayara exposes for the "rain" control mode on the HALO24 (some sea/rain filters remove weather echoes).
-- Spoke sample format and intensity bit depth on the HALO24 through Mayara, and whether Doppler spokes arrive interleaved or as a second stream (needs real data; mayara-server is not installed yet).
-- Max useful range and resolution that keep tile generation within a Raspberry Pi 5 budget (tinarasia hardware to confirm).
-- Frame cadence SI's tracker expects (SI doc says provider-nominal; needs a test against its kinematic tracker).
-- Heading latency compensation: how to timestamp-align a heading from Signal K with spokes from Mayara.
-- Licence for the repo (SI is Apache-2.0; relevant if we upstream the generic adapter).
+Each item has a working default so implementation can start. "Verify" marks what needs the real radar or a capture.
+
+### 13.1 Spoke format and Doppler
+
+Known from Mayara's `RadarMessage.proto`: each spoke carries `angle` (spoke index from the bow, clockwise), optional `bearing` (index from true north), `range` (metres of the last sample), optional `time` (ms since epoch), optional `lat`/`lon` of the radar, and `data` (one byte per sample). Spokes per revolution, maximum spoke length and a **legend** (lookup for each byte value) come from `/radars/{id}/capabilities`.
+
+**Default:** the legend is authoritative. Classify each byte through the legend into echo intensity versus Doppler classes instead of assuming a fixed bit depth. Do not hardcode HALO24 numbers.
+**Verify:** how Doppler classes appear in the legend and whether they share the spoke stream (they appear to). Use Mayara's `navico-halo24.pcap.gz` capture for this.
+
+### 13.2 Georeferencing and heading latency
+
+**Default:** per spoke, use Mayara's own `bearing`, `lat`, `lon` and `time` when present. This sidesteps clock alignment, and a HALO needs heading anyway for Doppler (Mayara forwards heading, position and speed to the radar). If they are absent, fall back to Signal K heading and position, interpolated at the spoke's `time`. If neither is fresh (default limit 2 s), stop publishing new frames (rule 5).
+Do not re-apply bearing alignment or antenna offsets. Those are radar controls (`BearingAlignment`, `AntennaForward/Starboard`) already applied upstream.
+**Verify:** whether Mayara fills `bearing` and `lat`/`lon` for the HALO24 in our setup.
+
+### 13.3 Radar settings that affect weather
+
+The HALO24 exposes `Mode` (HALO presets), `Gain`, `Sea`, `SeaState`, `Rain`, `InterferenceRejection`, `NoiseRejection`, `TargetBoost`, `ScanSpeed` and Doppler controls through `/radars/{id}/controls`. Sea and rain filters can remove weather echoes.
+
+**Decided:** the plugin reads controls and reports in `status` when settings look unsuitable for weather (for example auto sea gain, high rain filter). It also offers an **optional weather mode switch**, off by default. When enabled, on start it records the current `Mode` and any control it changes, switches to the configured weather settings, and **restores the recorded values on stop or when the switch is turned off**.
+Safeguards: persist the recorded values to disk so a crash or server restart can still restore them on the next start; never overwrite a recorded snapshot with weather settings; log every write; do nothing if the radar is transmitting for another client in a conflicting mode (to be defined).
+**Verify:** which `Mode` preset and control values count as "weather" on the HALO24.
+**Verify:** which `Mode` value is best for weather and whether to recommend one in the docs.
+
+### 13.4 Signal K diagnostics
+
+**Default:** none in the MVP. Status is HTTP-only (`/status`). No invented Signal K paths. Revisit when a real need appears (for example a notification when masking is heavy).
+
+### 13.5 Pi budget: range and resolution
+
+**Default:** max range 24 nm, world grid 1024 x 1024 uint8 (about 1 MB, cell size about 85 m at that range), frames rendered to 256 px PNG tiles on demand and cached per frame. Use a pure-JS PNG encoder (`pngjs`) so no native build is needed on the Pi.
+**Verify:** measure on tinarasia's hardware. Cell size and range are config, so tuning does not change the design.
+
+### 13.6 Frame cadence for SI's tracker
+
+**Decided:** configurable presets. Responsive: 30 s frames. Balanced (default): accumulate 30 s (roughly a dozen sweeps), publish every 60 s. Relaxed: 5 min frames. Ring buffer sized to about 2 hours in every preset. Interval and accumulation window are individually overridable.
+**Verify:** run SI's kinematic tracker on a replayed recording (Mayara has a recording and playback API) and confirm stable track identities.
+
+### 13.7 Development fixtures
+
+Mayara ships `testdata/pcap/navico-halo24.pcap.gz` and a recording/playback API (`/radars/recordings/...`). **Default:** use the pcap through a local `mayara-server` for integration tests, and commit a small trimmed spoke capture as a deterministic unit fixture. No real radar needed for development.
+
+### 13.8 Licence
+
+**Default:** Apache-2.0. It matches the other BoatHacks plugins and SI, and does not block upstreaming the generic adapter.
+
+### 13.9 Still truly open
+
+- Whether SI's maintainers accept a generic local-tile provider adapter (needs a conversation or draft PR; fall back to patched copy).
+- Whether the HALO24 weather performance is good enough through a mast mounted dome in heavy motion (pitch and roll smear). Only real-weather data answers this.
+- Product id `echo` is neutral, but the human-readable title and units in metadata must still say "relative echo intensity" so nobody reads it as rain rate or dBZ.
+- Exact weather-mode control values (13.3) and the "conflicting mode" rule for the mode switch.
