@@ -110,10 +110,15 @@ describe('cellSizeMeters', () => {
 })
 
 describe('configSchema', () => {
+  it('clamps the storm cell settings', () => {
+    expect(resolveConfig({}).cells).toEqual({ minIntensity: 112, minAreaKm2: 2 })
+    expect(resolveConfig({ cells: { minIntensity: 999, minAreaKm2: 0 } }).cells).toEqual({ minIntensity: 255, minAreaKm2: 0.1 })
+  })
+
   it('describes every top-level config section', () => {
     const schema = configSchema() as { properties: Record<string, unknown> }
     expect(Object.keys(schema.properties).sort()).toEqual(
-      ['cadence', 'georeference', 'grid', 'http', 'masks', 'mayara', 'weatherSwitch'].sort()
+      ['cadence', 'cells', 'georeference', 'grid', 'http', 'masks', 'mayara', 'weatherSwitch'].sort()
     )
   })
 })

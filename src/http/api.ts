@@ -25,6 +25,8 @@ export interface ApiResponse {
 export interface ApiContext {
   store: FrameStore
   tiles: TileService
+  /** Storm cells of the frame observed at exactly this time, or undefined. */
+  cells: (observedAt: number) => unknown
   /** Free form status object, produced by the plugin. */
   status: () => unknown
 }
@@ -44,6 +46,7 @@ const notFound = (): ApiResponse => json(404, { error: 'not found' })
  *   GET /products
  *   GET /products/echo/latest
  *   GET /products/echo/times
+ *   GET /products/echo/cells/{observedAtMs}   (GeoJSON FeatureCollection)
  *   GET /tiles/echo/{observedAtMs}/{z}/{x}/{y}.png[?format=data]
  * Unknown paths and anything else are 404. Pure function of the context, so it works for
  * both the loopback listener and the Signal K router.
@@ -61,6 +64,12 @@ export function handleApi(ctx: ApiContext, pathname: string, query: URLSearchPar
       return f ? json(200, frameInfo(f.observedAt, ctx)) : json(404, { error: 'no data yet' })
     }
     if (parts.length === 3 && parts[2] === 'times') return json(200, { times: ctx.store.times() })
+    if (parts.length === 4 && parts[2] === 'cells') {
+      const t = /^\d+$/.test(parts[3] as string) ? Number(parts[3]) : NaN
+      if (!Number.isSafeInteger(t)) return json(400, { error: 'bad time' })
+      const cells = ctx.cells(t)
+      return cells ? { ...json(200, cells), type: 'application/geo+json; charset=utf-8', maxAge: 300 } : json(404, { error: 'no frame at that time' })
+    }
     return notFound()
   }
 
@@ -91,6 +100,7 @@ function productInfo() {
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
     calibrated: false,
+    cells: true,
     formats: {
       rgba: 'palette picture; masked cells transparent',
       data: 'R intensity 0..255, G quality flags, B Doppler class, A 255 where observed'
@@ -109,6 +119,7 @@ function frameInfo(observedAt: number, ctx: ApiContext) {
     rangeM: f.rangeM,
     cellM: f.spec.cellM,
     masks: f.masks ?? null,
-    tilePath: `tiles/${PRODUCT_ID}/${observedAt}/{z}/{x}/{y}.png`
+    tilePath: `tiles/${PRODUCT_ID}/${observedAt}/{z}/{x}/{y}.png`,
+    cellsPath: `products/${PRODUCT_ID}/cells/${observedAt}`
   }
 }

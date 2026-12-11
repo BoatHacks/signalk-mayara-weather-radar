@@ -64,6 +64,12 @@ export interface PluginConfig {
     doppler: boolean
     shadow: boolean
   }
+  cells: {
+    /** Echo at or above this relative intensity (0..255) can be part of a storm cell. */
+    minIntensity: number
+    /** Smaller echo areas are not reported as cells, square kilometres. */
+    minAreaKm2: number
+  }
   weatherSwitch: {
     /** Master switch. When false the plugin never writes to the radar or circuit. */
     enabled: boolean
@@ -99,6 +105,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
     doppler: true,
     shadow: true
   },
+  cells: { minIntensity: 112, minAreaKm2: 2 },
   weatherSwitch: {
     enabled: false,
     circuitSwitchPath: '',
@@ -171,6 +178,7 @@ export function resolveConfig(raw: unknown): PluginConfig {
   const geo = isRecord(r.georeference) ? r.georeference : {}
   const masks = isRecord(r.masks) ? r.masks : {}
   const ws = isRecord(r.weatherSwitch) ? r.weatherSwitch : {}
+  const cells = isRecord(r.cells) ? r.cells : {}
   const http = isRecord(r.http) ? r.http : {}
 
   return {
@@ -200,6 +208,10 @@ export function resolveConfig(raw: unknown): PluginConfig {
       persistenceMinutes: pickNumber(masks.persistenceMinutes, d.masks.persistenceMinutes, 1, 240),
       doppler: pickBool(masks.doppler, d.masks.doppler),
       shadow: pickBool(masks.shadow, d.masks.shadow)
+    },
+    cells: {
+      minIntensity: Math.round(pickNumber(cells.minIntensity, d.cells.minIntensity, 1, 255)),
+      minAreaKm2: pickNumber(cells.minAreaKm2, d.cells.minAreaKm2, 0.1, 1000)
     },
     weatherSwitch: {
       enabled: pickBool(ws.enabled, d.weatherSwitch.enabled),
@@ -298,6 +310,19 @@ export function configSchema(): object {
           },
           doppler: { type: 'boolean', title: 'Use Doppler to separate rain from clutter', default: d.masks.doppler },
           shadow: { type: 'boolean', title: 'Mark shadowed areas as unknown', default: d.masks.shadow }
+        }
+      },
+      cells: {
+        type: 'object',
+        title: 'Storm cells',
+        description: 'Cells are what Storm Intelligence tracks. Every cell counts as severe there, so these two settings decide what raises its alarms.',
+        properties: {
+          minIntensity: {
+            type: 'integer',
+            title: 'Minimum echo strength (1 to 255, relative)',
+            default: d.cells.minIntensity
+          },
+          minAreaKm2: { type: 'number', title: 'Minimum cell area (square km)', default: d.cells.minAreaKm2 }
         }
       },
       weatherSwitch: {

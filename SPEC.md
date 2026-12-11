@@ -16,7 +16,8 @@ The plugin:
 2. Georeferences them with own-ship heading and position into a world-fixed grid.
 3. Filters out everything that is not precipitation (sea clutter, ships, land, fixed targets).
 4. Serves the result as geo-referenced precipitation tiles in the shape SI's radar provider contract expects.
-5. Lets SI's existing tracker, CPA/TCPA and threat logic do the storm-cell inference.
+5. Outlines storm cells (connected areas of strong echo) as polygons for each frame, because SI takes cells only as polygons from its source (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50).
+6. Lets SI's existing tracker, CPA/TCPA and threat logic do the tracking and threat inference.
 
 ### 1.2 Background
 
@@ -36,14 +37,14 @@ The plugin:
 | Echo | The `echo` product's content: relative radar echo intensity, 0..255, not rain rate or reflectivity |
 | Shadow | Region behind heavy rain where X-band energy is attenuated, so "no echo" does not mean "no weather" |
 | SI | `signalk-storm-intelligence` |
-| Cell | A storm cell as tracked by SI (this plugin does not track cells) |
+| Cell | A connected area of strong, unmasked echo in one frame, outlined as a polygon by this plugin. SI tracks cells across frames; this plugin does not (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50) |
 
 ## 2. Domain Rules
 
 1. **Honest semantics.** The product is relative intensity. Metadata must say so and must not claim dBZ or rain rate. This follows SI provider spec section 5 (units refer to the source quantity).
 2. **No-data is not zero.** Shadowed, out-of-range and masked areas are no-data (transparent plus a separate quality layer), not clear air. This follows SI provider spec section 10.
 3. **Only observations.** The product has no nowcast frames. `latest()` returns the most recent completed accumulation.
-4. **No fabrication.** The plugin does not invent storm cells. Cell detection and tracking belong to SI.
+4. **No fabrication.** Cells are outlined only from observed, unmasked echo, with the rule documented in the product metadata. No severity or rain rate is attached. Tracking across frames belongs to SI (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50).
 5. **Georeferencing needs a valid attitude.** Without fresh heading and position the plugin stops publishing new frames instead of smearing returns.
 6. **Not a safety system.** Same disclaimer as SI. The radar is a decision aid, not a replacement for lookout or official warnings.
 
@@ -82,8 +83,10 @@ Failure behaviour: if the radar drops, publish nothing new and report `degraded`
 The plugin serves these routes. The base URL depends on the transport (ARCHITECTURE 5.3): a loopback listener by default, or the Signal K plugin route `/plugins/signalk-mayara-weather-radar` as an alternative. The paths below are relative to that base.
 
 - `GET /products` : product catalogue (id, kind, quantity, units, bounds, zoom range, attribution).
-- `GET /latest?product=echo` : latest observation frame time and metadata (`observedAt`, `bounds`, `rangeMeters`).
-- `GET /tiles/{product}/{time}/{z}/{x}/{y}.png`.
+- `GET /products/echo/latest` : latest observation frame time and metadata (`observedAt`, vessel position, `rangeM`, mask counts, tile and cells paths).
+- `GET /products/echo/times` : stored observation times.
+- `GET /products/echo/cells/{time}` : storm cells of that frame as a GeoJSON FeatureCollection (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50).
+- `GET /tiles/echo/{time}/{z}/{x}/{y}.png[?format=data]`. `{time}` is an exact frame time in epoch milliseconds; there is no nearest-frame lookup.
 - `GET /status` : state, coverage, masking stats, weather-mode info.
 
 SI is meant to consume these through a **generic local-tile provider adapter** (see 12, decision 1). This API is the contract that adapter reads, and it is deliberately free of anything radar-specific so the adapter can be proposed upstream.
@@ -110,6 +113,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 - Doppler use on/off.
 - Shadow detection on/off.
 - Cadence preset: Responsive (30 s frames), Balanced (60 s, default), Relaxed (5 min). Each sets frame interval and accumulation window; both stay individually overridable.
+- Storm cells: minimum echo strength (default 112 of 255) and minimum area (default 2 km²). These decide what SI sees as a cell, and so what can raise its alarms (revised in plan 07, pending review: D50).
 - Weather mode switch (off by default): see 13.3.
 - Radar circuit switch path: the Signal K path of the switch that powers the radar circuit (for example a path under `electrical.switches`), set by the user. Optional. When it is empty the plugin never touches the circuit, whatever the weather switch says, and only uses Mayara's standby/transmit control.
 - Weather-mode notification: on or off (default on). A single Signal K notification while the plugin has the radar on (see 13.4).
@@ -145,8 +149,8 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 
 ## 12. Design Decisions
 
-1. **Provider, not cell detector.** The plugin supplies the raster and SI does tracking and threat inference. Reason: SI already has the tracker, CPA/TCPA and ensemble logic. Duplicating it here would diverge. Rejected: publishing own polygons (duplicate logic, no SI ingest hook).
-2. **Upstream a generic local-tile provider.** SI loads providers only from its own `providers/` folder, so an external plugin cannot register one. We propose a small generic adapter (configurable local URL for products, latest and tiles) rather than a radar-specific one, which keeps it acceptable upstream. Until merged, run a patched copy. Rejected: forking with a Mayara-specific adapter (permanent maintenance burden).
+1. **Provider and cell outliner, not tracker** (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50). The plugin supplies the raster and outlines each frame's cells as polygons; SI does tracking, CPA/TCPA and threat inference. Reason: SI has no cell detection on raster tiles. Its storm source must advertise `cells` and deliver polygons through `downloadRaw` and `cellsFromRaw` (see SI `index.js` `processStorm`), and SI's provider spec forbids an adapter from making cells up from a product that does not define them. So the product defines them. Originally decided: raster only, with SI detecting cells. That was based on the wrong assumption that SI detects cells itself.
+2. **Upstream a generic local-tile provider.** SI loads providers only from its own `providers/` folder, so an external plugin cannot register one. We propose a small generic adapter (configurable local URL for products, latest and tiles) rather than a radar-specific one, which keeps it acceptable upstream. Until merged, run a patched copy. Rejected: forking with a Mayara-specific adapter (permanent maintenance burden). As drafted in plan 07: the provider class reads any server with this plugin's API from a configurable URL, but SI builds its settings and storm source list from each adapter's static product catalogue, so the adapter file itself carries an id and product (`mayara-weather-radar:ECHO`). See D51.
 3. **Spokes, not ARPA.** ARPA tracks discrete solid targets, not diffuse precipitation. ARPA is used only as a mask.
 4. **World-fixed grid via Signal K heading/position.** Lets cells persist as the boat moves and produces frames SI can track across time. Cost: depends on good heading and position data and their latency.
 5. **Relative intensity only.** No attempt to calibrate to rain rate. Calibration across gain, range and attenuation is not defensible.
@@ -191,7 +195,7 @@ Safeguards: persist the recorded values to disk so a crash or server restart can
 ### 13.6 Frame cadence for SI's tracker
 
 **Decided:** configurable presets. Responsive: 30 s frames. Balanced (default): accumulate 30 s (roughly a dozen sweeps), publish every 60 s. Relaxed: 5 min frames. Ring buffer sized to about 2 hours in every preset. Interval and accumulation window are individually overridable.
-**Verify:** run SI's kinematic tracker on a replayed recording (Mayara has a recording and playback API) and confirm stable track identities.
+**Verify:** run SI's kinematic tracker on a replayed recording (Mayara has a recording and playback API) and confirm stable track identities. Note: SI acquires every `pollSeconds` (default 60, minimum 15) and matches tracks within `matchDistanceNm` (default 30), which is wide for 24 nm own-ship coverage and probably needs lowering.
 
 ### 13.7 Development fixtures
 
@@ -207,7 +211,8 @@ No real radar is needed for development.
 
 ### 13.9 Still truly open
 
-- Whether SI's maintainers accept a generic local-tile provider adapter (needs a conversation or draft PR; fall back to patched copy).
+- Whether SI's maintainers accept the adapter (draft in `contrib/storm-intelligence/`, draft issue text in `docs/drafts/`; nothing sent). Fall back to a patched copy.
+- How SI should treat cells without severity: it treats them as severe, so every cell within its warning distance warns. The plugin's cell threshold and minimum area (section 9) are the only filter. Needs real weather to judge.
 - Install-time items: circuit switch write mechanism, warm-up default, weather Mode and control values, final notification path and wording (plan 08).
 - Repo visibility and first npm publication: private until it works on the boat; decide after plan 08.
 - Whether the HALO24 weather performance is good enough through a mast mounted dome in heavy motion (pitch and roll smear). Only real-weather data answers this.

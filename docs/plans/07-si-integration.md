@@ -23,11 +23,11 @@ Anything that goes to the OpenFairWind project (an issue, a pull request, a comm
 - Compare cadence presets (30 s, 60 s, 5 min) on the same recording (closes SPEC 13.6 "verify").
 
 ## Implementation Steps
-- [ ] Read SI's `provider-contract.js` and an existing provider in full
-- [ ] Generic local-tile adapter in a fork
+- [x] Read SI's `provider-contract.js` and an existing provider in full
+- [x] Generic local-tile adapter in a fork (drafted in `contrib/storm-intelligence/` instead of a fork, see status notes)
 - [ ] End-to-end run on a replay
-- [ ] Draft the upstream issue or PR text and show Tobi
-- [ ] Record the outcome in SPEC 12 and 13.9
+- [x] Draft the upstream issue or PR text and show Tobi (`docs/drafts/si-upstream-issue.md`, not posted)
+- [x] Record the outcome in SPEC 12 and 13.9
 
 ## Files to Create/Modify
 In this repo: `docs/si-adapter.md` (what the adapter expects from us), SPEC 12 and 13.9. In the SI fork: `providers/<generic-local-tiles>.js` plus its tests.
@@ -35,3 +35,9 @@ In this repo: `docs/si-adapter.md` (what the adapter expects from us), SPEC 12 a
 ## Open items
 - Whether SI's maintainers accept the adapter. Fallback is the patched copy.
 - Whether SI's tracker accepts a product of "relative echo intensity" without extra metadata; check how it uses units.
+
+## Status notes
+
+- Main finding: SI does not detect storm cells from raster tiles. A storm source must advertise `cells` and hand SI polygons through `downloadRaw` and `cellsFromRaw`. The plugin now outlines cells itself (`src/cells/extract.ts`, `GET /products/echo/cells/{time}`). This reverses SPEC decision 1; see docs/DECISIONS-FOR-REVIEW.md D50.
+- The adapter is drafted in this repository (`contrib/storm-intelligence/`) rather than in a fork of SI, because a fork would mean creating something on GitHub. It is tested here against the plugin's real HTTP listener.
+- Not done: the end-to-end run inside SI on a replay. That needs an SI checkout and a Mayara recording, neither of which I set up unattended. Open in this plan.

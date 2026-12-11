@@ -13,7 +13,7 @@ function ctx(withFrame = true): ApiContext {
     f.observedAt = 7000
     store.add(f)
   }
-  return { store, tiles: new TileService(store), status: () => ({ state: 'ok' }) }
+  return { store, tiles: new TileService(store), cells: (t: number) => (store.at(t) ? { type: 'FeatureCollection', features: [] } : undefined), status: () => ({ state: 'ok' }) }
 }
 const q = (s = '') => new URLSearchParams(s)
 
@@ -43,6 +43,17 @@ describe('handleApi', () => {
     expect(handleApi(c, '/tiles/echo/7000/12/2200/1500.png', q('format=bogus')).status).toBe(400)
     expect(handleApi(c, '/tiles/echo/7000/1/0/0.png', q()).status).toBe(404)
     expect(handleApi(c, '/tiles/other/7000/12/2200/1500.png', q()).status).toBe(404)
+  })
+
+  it('serves cells for an exact frame time as GeoJSON', () => {
+    const c = ctx()
+    const ok = handleApi(c, '/products/echo/cells/7000', q())
+    expect(ok.status).toBe(200)
+    expect(ok.type).toMatch(/geo\+json/)
+    expect(JSON.parse(ok.body as string).type).toBe('FeatureCollection')
+    expect(handleApi(c, '/products/echo/cells/7001', q()).status).toBe(404)
+    expect(handleApi(c, '/products/echo/cells/abc', q()).status).toBe(400)
+    expect(JSON.parse(handleApi(c, '/products/echo/latest', q()).body as string).cellsPath).toBe('products/echo/cells/7000')
   })
 
   it('answers unknown paths with 404', () => {

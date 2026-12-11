@@ -164,7 +164,7 @@ export = function createPlugin(app: ServerAPI): Plugin {
           .send(r.body)
       }
       // explicit paths rather than a wildcard, so this works with Express 4 and 5
-      for (const p of ['/status', '/products', '/products/:product/:what', '/tiles/:product/:t/:z/:x/:y']) {
+      for (const p of ['/status', '/products', '/products/:product/:what', '/products/:product/:what/:time', '/tiles/:product/:t/:z/:x/:y']) {
         scoped.get(p, handler)
       }
     }

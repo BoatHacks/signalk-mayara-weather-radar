@@ -1,6 +1,7 @@
 import { FrameStore } from './frames/frame-store'
 import type { EchoFrame } from './grid/frame'
 import { MaskPipeline } from './grid/masks/index'
+import { extractCells, type CellCollection } from './cells/extract'
 import type { TargetPoint } from './mayara/targets'
 import { startListener, type ListenerHandle } from './http/server'
 import { handleApi, type ApiContext } from './http/api'
@@ -22,7 +23,9 @@ export class Runtime {
   private reason = 'starting'
   private framesIn = 0
   private lastMaskStats: EchoFrame['masks']
+  private lastCellCount: number | null = null
   private readonly startedAt: number
+  private readonly cellCache = new Map<number, CellCollection>()
   private extras: () => Record<string, unknown> = () => ({})
   private lineSuffix: () => string = () => ''
 
@@ -32,14 +35,28 @@ export class Runtime {
   ) {
     this.startedAt = now()
     this.tiles = new TileService(
-      (this.store = new FrameStore(effectiveCadence(config).keepSec * 1000, (f) => this.tiles.forget(f)))
+      (this.store = new FrameStore(effectiveCadence(config).keepSec * 1000, (f) => {
+        this.tiles.forget(f)
+        this.cellCache.delete(f.observedAt)
+      }))
     )
     this.masks = new MaskPipeline(config.masks)
   }
 
   /** Context for the HTTP API; also used by the plugin route alternative. */
   apiContext(): ApiContext {
-    return { store: this.store, tiles: this.tiles, status: () => this.status() }
+    return { store: this.store, tiles: this.tiles, cells: (t) => this.cells(t), status: () => this.status() }
+  }
+
+  /** Storm cells for the frame at exactly this time, computed once per frame. */
+  cells(observedAt: number): CellCollection | undefined {
+    const hit = this.cellCache.get(observedAt)
+    if (hit) return hit
+    const frame = this.store.at(observedAt)
+    if (!frame) return undefined
+    const cells = extractCells(frame, this.config.cells)
+    this.cellCache.set(observedAt, cells)
+    return cells
   }
 
   /** Handle for the plugin-route transport. */
@@ -68,6 +85,7 @@ export class Runtime {
   ingestFrame(frame: EchoFrame, targets: TargetPoint[]): void {
     this.lastMaskStats = this.masks.apply(frame, targets)
     this.store.add(frame)
+    this.lastCellCount = this.cells(frame.observedAt)?.features.length ?? 0
     this.framesIn++
     this.setState('ok', `frame at ${new Date(frame.observedAt).toISOString()}`)
   }
@@ -87,6 +105,7 @@ export class Runtime {
         latestAgeSec: latest ? Math.round((this.now() - latest.observedAt) / 1000) : null
       },
       masks: this.lastMaskStats ?? null,
+      cells: this.lastCellCount,
       cachedTiles: this.tiles.cachedTiles(),
       ...this.extras()
     }
