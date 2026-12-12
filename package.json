@@ -25,12 +25,12 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BoatHacks/mayara-weather-radar.git"
+    "url": "git+https://github.com/BoatHacks/signalk-mayara-weather-radar.git"
   },
   "bugs": {
-    "url": "https://github.com/BoatHacks/mayara-weather-radar/issues"
+    "url": "https://github.com/BoatHacks/signalk-mayara-weather-radar/issues"
   },
-  "homepage": "https://github.com/BoatHacks/mayara-weather-radar#readme",
+  "homepage": "https://github.com/BoatHacks/signalk-mayara-weather-radar#readme",
   "engines": {
     "node": ">=20"
   },
