@@ -58,7 +58,8 @@ Places each spoke sample on the map. Uses the spoke's own `bearing`, `lat`, `lon
 Each mask is a small module that reads the grid and writes quality flags (SPEC 2 and 13):
 
 - sea-clutter ring: configurable radius and decay around the vessel;
-- stationary-target persistence: a slow-moving per-cell average in the world frame, flagging cells that stay bright for tens of minutes as land or fixed objects;
+- land: from the coastline chart used by signalk-distance-to-shore (Signal K chart resource `world-display-z0-z11-runtime-z12`, vector tiles, layer `coastline`, zoom 12). Lines are rasterised onto a window around the vessel, land is the side left of each OSM coastline line (majority vote per area, ties count as sea), cells are flagged `Q_LAND`. The mask is rebuilt in the background as the vessel moves. On a secured server the plugin asks for read-only access through a Signal K access request and keeps the approved token in its data directory (`src/land/`);
+- stationary-target persistence, only when the coastline chart is not installed: a slow-moving per-cell average in the world frame, flagging cells that stay bright for tens of minutes as land or fixed objects. It can also hide a storm that stands still, which is why the chart takes over when present;
 - ARPA mask: Mayara targets and a margin around them;
 - Doppler: classifies motion where the legend provides it, separating rain from fixed clutter;
 - shadow: marks cells behind a strong, deep echo as "unknown", not clear.
@@ -140,15 +141,15 @@ REST under `/signalk/v2/api/vessels/self/radars`, spokes on `.../radars/{id}/spo
 
 Plugin lifecycle (`start`, `stop`, `schema`), self heading and position via subscriptions, circuit switch via PUT, notifications under `notifications.*`, plugin status line. Reference implementation for API usage: `openwatersio/signalk-tides`.
 
-### 5.3 Serving tiles to SI (decided: loopback listener)
+### 5.3 Serving tiles to SI (decided: plugin route, revised in review D33)
 
-Plugin routes registered with `registerWithRouter` are admin-gated, which would force SI's adapter to carry an admin token. Options:
+When this was first decided, plugin routes registered with `registerWithRouter` were admin-gated, which would have forced SI's adapter to carry an admin token. Options considered:
 
-1. **Own listener on 127.0.0.1 (proposed default).** A small `node:http` server bound to loopback on a configurable port. No token, not reachable from the network, no `express` dependency. SI's adapter fetches from `http://127.0.0.1:<port>`. Tile bounds reveal the vessel position, which is another reason not to expose it.
+1. **Own listener on 127.0.0.1.** A small `node:http` server bound to loopback on a configurable port. No token, not reachable from the network, no `express` dependency. SI's adapter fetches from `http://127.0.0.1:<port>`. Tile bounds reveal the vessel position, which is another reason not to expose it.
 2. `registerWithRouter`: same server and port, simplest to deploy, but the adapter needs credentials and the upstream adapter must support them.
 3. In-process hand-off (SI's adapter calls our code directly): no network, but couples two plugins to each other's internals and cannot be proposed upstream.
 
-Decided: option 1 is the default, with option 2 selectable by config for setups where loopback is not possible (for example Signal K in a container). The adapter contract stays plain HTTP either way. Default listener port 3910 (outside Signal K's 3000 and Mayara's 6502), configurable.
+Originally decided: option 1. Revised: server-api 2.38 has `router.access('readonly')`, so the plugin route is open to read-only users. Option 2 is now the default: no extra port, and on a secured server SI's adapter sends a read-only token (`accessToken` setting, as an `Authorization` header). Option 1 stays selectable for servers where that is awkward. The adapter contract stays plain HTTP either way. Listener port 3910 (outside Signal K's 3000 and Mayara's 6502), configurable.
 
 ### 5.4 signalk-storm-intelligence
 
@@ -159,9 +160,9 @@ Not a code dependency. Interface is the HTTP contract of 2.8 plus the generic lo
 - **Writes are gated.** With the weather switch off the plugin issues no control, power or circuit writes. The write code lives in one component (2.9) so this is easy to review and test.
 - **Snapshot safety.** The snapshot is written before any change and never overwritten, so a crash cannot lose the original state. Restore only acts when live state matches what was set.
 - **Transmit visibility.** Anything that turns the radar or its circuit on shows in `status` and raises a notification (SPEC 13.4). Unattended transmission guards (zone, max on-time) are deferred but can be added in 2.9 only.
-- **Network exposure.** The tile listener binds to loopback by default (5.3). Mayara is a trusted peer on the boat LAN; no credentials are stored by the plugin. If Mayara later needs auth, secrets go through Signal K's plugin config, never URLs or logs.
+- **Network exposure.** Tiles are served on the Signal K plugin route to read-only users by default, or on a loopback listener (5.3). Mayara is a trusted peer on the boat LAN; no credentials are stored by the plugin. If Mayara later needs auth, secrets go through Signal K's plugin config, never URLs or logs.
 - **Input handling.** Spoke frames are untrusted bytes from the network: bounds checks on spoke length, range and angle, and a cap on frame size, so malformed data cannot crash the plugin or exhaust memory. Tile requests validate `z/x/y` and time.
-- **No position leaks.** Metadata and logs do not include coordinates beyond what Signal K already holds; the tile listener is not exposed beyond loopback by default.
+- **No position leaks.** Metadata and logs do not include coordinates beyond what Signal K already holds; tiles need at least read-only access on a secured server. The read-only token for the coastline chart is stored in the plugin data directory with file mode 600 and only sent as a header.
 
 ## 7. File Structure
 

@@ -39,13 +39,13 @@ describe('resolveConfig', () => {
     const c = resolveConfig({
       mayara: { url: 'http://tinarasia:6502/', radarId: 'radar-1' },
       weatherSwitch: { enabled: true, circuitSwitchPath: 'electrical.switches.radar.state' },
-      http: { transport: 'pluginRoute', port: 4000 }
+      http: { transport: 'loopback', port: 4000 }
     })
     expect(c.mayara.url).toBe('http://tinarasia:6502')
     expect(c.mayara.radarId).toBe('radar-1')
     expect(c.weatherSwitch.enabled).toBe(true)
     expect(c.weatherSwitch.circuitSwitchPath).toBe('electrical.switches.radar.state')
-    expect(c.http).toEqual({ transport: 'pluginRoute', port: 4000 })
+    expect(c.http).toEqual({ transport: 'loopback', port: 4000 })
   })
 
   it('falls back on wrong types and unknown enum values', () => {
@@ -58,7 +58,7 @@ describe('resolveConfig', () => {
     expect(c.mayara.url).toBe(DEFAULT_CONFIG.mayara.url)
     expect(c.cadence.preset).toBe('balanced')
     expect(c.weatherSwitch.enabled).toBe(false)
-    expect(c.http.transport).toBe('loopback')
+    expect(c.http.transport).toBe('pluginRoute')
   })
 
   it('clamps numbers to sane limits and rejects NaN', () => {
@@ -110,6 +110,15 @@ describe('cellSizeMeters', () => {
 })
 
 describe('configSchema', () => {
+  it('reads the land mask settings', () => {
+    expect(resolveConfig({}).landMask).toEqual({ enabled: true, chartResourceId: 'world-display-z0-z11-runtime-z12', signalKBaseUrl: '' })
+    expect(resolveConfig({ landMask: { enabled: false, chartResourceId: '', signalKBaseUrl: 'https://boat:3443/' } }).landMask).toEqual({
+      enabled: false,
+      chartResourceId: 'world-display-z0-z11-runtime-z12',
+      signalKBaseUrl: 'https://boat:3443'
+    })
+  })
+
   it('clamps the storm cell settings', () => {
     expect(resolveConfig({}).cells).toEqual({ minIntensity: 112, minAreaKm2: 2 })
     expect(resolveConfig({ cells: { minIntensity: 999, minAreaKm2: 0 } }).cells).toEqual({ minIntensity: 255, minAreaKm2: 0.1 })
@@ -118,7 +127,7 @@ describe('configSchema', () => {
   it('describes every top-level config section', () => {
     const schema = configSchema() as { properties: Record<string, unknown> }
     expect(Object.keys(schema.properties).sort()).toEqual(
-      ['cadence', 'cells', 'georeference', 'grid', 'http', 'masks', 'mayara', 'weatherSwitch'].sort()
+      ['cadence', 'cells', 'georeference', 'landMask', 'grid', 'http', 'masks', 'mayara', 'weatherSwitch'].sort()
     )
   })
 })

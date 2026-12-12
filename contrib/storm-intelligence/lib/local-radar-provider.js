@@ -1,8 +1,8 @@
 'use strict'
 
 // Draft adapter for signalk-storm-intelligence. Not part of the mayara-weather-radar plugin
-// build. Reads the read-only HTTP API of a local radar plugin (by default
-// signalk-mayara-weather-radar on 127.0.0.1:3910) and exposes it as a radar provider.
+// build. Reads the read-only HTTP API of a local radar plugin (by default the plugin route of
+// signalk-mayara-weather-radar on the local Signal K server) and exposes it as a radar provider.
 
 const PRODUCT = 'ECHO'
 const UPSTREAM_PRODUCT = 'echo'
@@ -38,18 +38,25 @@ class LocalRadarProvider {
     this.name = cfg.name || 'Own-ship radar (Mayara)'
     this.attribution = 'Own-ship radar via Mayara'
     this.bounds = null // moves with the vessel
-    this.baseUrl = String(cfg.baseUrl || 'http://127.0.0.1:3910').replace(/\/+$/, '')
+    this.baseUrl = String(cfg.baseUrl || 'http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar').replace(/\/+$/, '')
+    // read-only Signal K token for a secured server; sent as a header, never in a URL
+    const token = String(cfg.accessToken || '').trim()
+    this.authHeader = token ? (/^bearer /i.test(token) ? token : `Bearer ${token}`) : null
     this.timeoutMs = Number(cfg.requestTimeoutMs) || 10000
   }
 
   products() { return LOCAL_RADAR_PRODUCTS }
+
+  headers(accept) {
+    return this.authHeader ? { accept, authorization: this.authHeader } : { accept }
+  }
 
   check(product) {
     if (product !== PRODUCT) throw new Error(`Unsupported local radar product ${product}`)
   }
 
   async getJson(path) {
-    const r = await fetch(`${this.baseUrl}${path}`, { headers: { accept: 'application/json' }, signal: timeoutSignal(this.timeoutMs) })
+    const r = await fetch(`${this.baseUrl}${path}`, { headers: this.headers('application/json'), signal: timeoutSignal(this.timeoutMs) })
     if (!r.ok) throw new Error(`Local radar ${path} HTTP ${r.status}`)
     const ct = r.headers.get('content-type') || ''
     if (!ct.includes('json')) throw new Error(`Local radar ${path} returned ${ct}`)
@@ -93,7 +100,7 @@ class LocalRadarProvider {
     const epochMs = time ? (typeof time === 'number' ? time : Date.parse(time)) : (await this.latest(product)).epochMs
     if (!Number.isFinite(epochMs)) throw new Error(`Local radar bad time ${time}`)
     const r = await fetch(`${this.baseUrl}/tiles/${UPSTREAM_PRODUCT}/${Math.round(epochMs)}/${z}/${x}/${y}.png`, {
-      headers: { accept: 'image/png' },
+      headers: this.headers('image/png'),
       signal: timeoutSignal(this.timeoutMs)
     })
     if (!r.ok) throw new Error(`Local radar tile HTTP ${r.status}`)
@@ -109,7 +116,7 @@ class LocalRadarProvider {
     const t = Math.round(Number(epochMs))
     if (!Number.isSafeInteger(t)) throw new Error(`Local radar bad time ${epochMs}`)
     const r = await fetch(`${this.baseUrl}/products/${UPSTREAM_PRODUCT}/cells/${t}`, {
-      headers: { accept: 'application/geo+json, application/json' },
+      headers: this.headers('application/geo+json, application/json'),
       signal: timeoutSignal(this.timeoutMs)
     })
     if (!r.ok) throw new Error(`Local radar cells HTTP ${r.status}`)

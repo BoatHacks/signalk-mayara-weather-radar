@@ -64,6 +64,14 @@ export interface PluginConfig {
     doppler: boolean
     shadow: boolean
   }
+  landMask: {
+    /** Use the coastline chart of signalk-distance-to-shore when it is installed. */
+    enabled: boolean
+    /** Signal K chart resource with a `coastline` line layer. */
+    chartResourceId: string
+    /** Local Signal K server; empty means http://127.0.0.1 on the server's own port. */
+    signalKBaseUrl: string
+  }
   cells: {
     /** Echo at or above this relative intensity (0..255) can be part of a storm cell. */
     minIntensity: number
@@ -105,6 +113,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
     doppler: true,
     shadow: true
   },
+  landMask: { enabled: true, chartResourceId: 'world-display-z0-z11-runtime-z12', signalKBaseUrl: '' },
   cells: { minIntensity: 112, minAreaKm2: 2 },
   weatherSwitch: {
     enabled: false,
@@ -113,7 +122,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
     warmUpTimeoutSec: 300,
     notify: true
   },
-  http: { transport: 'loopback', port: 3910 }
+  http: { transport: 'pluginRoute', port: 3910 }
 }
 
 export const METERS_PER_NM = 1852
@@ -179,6 +188,7 @@ export function resolveConfig(raw: unknown): PluginConfig {
   const masks = isRecord(r.masks) ? r.masks : {}
   const ws = isRecord(r.weatherSwitch) ? r.weatherSwitch : {}
   const cells = isRecord(r.cells) ? r.cells : {}
+  const land = isRecord(r.landMask) ? r.landMask : {}
   const http = isRecord(r.http) ? r.http : {}
 
   return {
@@ -208,6 +218,11 @@ export function resolveConfig(raw: unknown): PluginConfig {
       persistenceMinutes: pickNumber(masks.persistenceMinutes, d.masks.persistenceMinutes, 1, 240),
       doppler: pickBool(masks.doppler, d.masks.doppler),
       shadow: pickBool(masks.shadow, d.masks.shadow)
+    },
+    landMask: {
+      enabled: pickBool(land.enabled, d.landMask.enabled),
+      chartResourceId: pickString(land.chartResourceId, d.landMask.chartResourceId) || d.landMask.chartResourceId,
+      signalKBaseUrl: pickString(land.signalKBaseUrl, d.landMask.signalKBaseUrl).replace(/\/+$/, '')
     },
     cells: {
       minIntensity: Math.round(pickNumber(cells.minIntensity, d.cells.minIntensity, 1, 255)),
@@ -312,6 +327,21 @@ export function configSchema(): object {
           shadow: { type: 'boolean', title: 'Mark shadowed areas as unknown', default: d.masks.shadow }
         }
       },
+      landMask: {
+        type: 'object',
+        title: 'Land mask',
+        description: 'Uses the coastline chart of signalk-distance-to-shore when installed. Without it, land is found by watching for echo that never moves, which can also hide a storm that stands still.',
+        properties: {
+          enabled: { type: 'boolean', title: 'Use the coastline chart when installed', default: d.landMask.enabled },
+          chartResourceId: { type: 'string', title: 'Coastline chart resource id', default: d.landMask.chartResourceId },
+          signalKBaseUrl: {
+            type: 'string',
+            title: 'Signal K server URL for chart access',
+            description: 'Leave empty for this server on 127.0.0.1. Set an https URL if Signal K only serves https.',
+            default: d.landMask.signalKBaseUrl
+          }
+        }
+      },
       cells: {
         type: 'object',
         title: 'Storm cells',
@@ -364,11 +394,12 @@ export function configSchema(): object {
           transport: {
             type: 'string',
             title: 'Transport',
-            enum: ['loopback', 'pluginRoute'],
-            enumNames: ['Loopback listener (127.0.0.1)', 'Signal K plugin route (admin only)'],
+            description: 'The plugin route is reachable for read-only users; on a secured server Storm Intelligence needs a read-only token for it. The loopback listener needs no login but opens a port on 127.0.0.1.',
+            enum: ['pluginRoute', 'loopback'],
+            enumNames: ['Signal K plugin route (read-only users)', 'Loopback listener (127.0.0.1)'],
             default: d.http.transport
           },
-          port: { type: 'integer', title: 'Loopback port', default: d.http.port }
+          port: { type: 'integer', title: 'Loopback port (loopback transport only)', default: d.http.port }
         }
       }
     }

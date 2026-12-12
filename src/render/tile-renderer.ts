@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs'
-import { Q_CLUTTER_MASKED, Q_OBSERVED, Q_SHADOWED, Q_STATIONARY, Q_TARGET_MASKED } from '../grid/quality'
+import { Q_CLUTTER_MASKED, Q_LAND, Q_OBSERVED, Q_SHADOWED, Q_STATIONARY, Q_TARGET_MASKED } from '../grid/quality'
 import type { EchoFrame } from '../grid/frame'
 import { TILE_SIZE } from '../product'
 import { PALETTE_LUT, SHADOW_RGBA } from './palette'
@@ -13,7 +13,7 @@ import { tileBounds } from './tile-math'
  */
 export type TileFormat = 'rgba' | 'data'
 
-const NOT_WEATHER = Q_CLUTTER_MASKED | Q_TARGET_MASKED | Q_STATIONARY
+const NOT_WEATHER = Q_CLUTTER_MASKED | Q_TARGET_MASKED | Q_STATIONARY | Q_LAND
 const MIN_DRAWN_INTENSITY = 16
 
 const empty = new Map<TileFormat, Buffer>()

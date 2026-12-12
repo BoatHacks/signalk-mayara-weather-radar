@@ -89,6 +89,13 @@ function world(init: { power?: PowerState | undefined; mode?: number | undefined
   return { s, log, writes, store, notes, make, ticks: () => ticksSinceOn }
 }
 
+/** The user turns the weather switch off: the plugin restarts with it off. */
+async function switchOff(w: ReturnType<typeof world>) {
+  const off = w.make({ enabled: false })
+  await off.start()
+  return off
+}
+
 describe('weather switch off', () => {
   it('issues no writes at all, whatever the radar state', async () => {
     for (const init of [{}, { power: 'transmit' as const }, { circuit: false }, { power: undefined }]) {
@@ -148,6 +155,7 @@ describe('arming', () => {
     await c.start()
     expect(w.writes()).toEqual(['write mode 4'])
     await c.stop()
+    await switchOff(w)
     expect(w.writes()).toEqual(['write mode 4', 'write mode 2'])
     expect(w.s.power).toBe('transmit')
   })
@@ -208,17 +216,33 @@ describe('arming', () => {
   })
 })
 
-describe('restoring', () => {
-  it('undoes everything in reverse order when nothing was touched', async () => {
+describe('plugin stop with the switch still on', () => {
+  it('leaves the radar and the snapshot alone, and the next start resumes', async () => {
     const w = world({ circuit: false, power: 'standby', mode: 1 })
     const c = w.make()
     await c.start()
     w.log.length = 0
     await c.stop()
+    expect(w.writes()).toEqual([])
+    expect(w.store.snapshot?.changes).toHaveLength(3)
+    const again = w.make()
+    await again.start()
+    expect(again.getState()).toBe('active')
+    expect(w.writes()).toEqual([])
+  })
+})
+
+describe('restoring on switch-off', () => {
+  it('undoes everything in reverse order when nothing was touched', async () => {
+    const w = world({ circuit: false, power: 'standby', mode: 1 })
+    const c = w.make()
+    await c.start()
+    w.log.length = 0
+    const off = await switchOff(w)
     expect(w.writes()).toEqual(['write mode 1', 'write power standby', 'write circuit false'])
     expect(w.store.snapshot).toBeUndefined()
     expect(w.notes.at(-1)).toBe('clear')
-    expect(c.getState()).toBe('off')
+    expect(off.getState()).toBe('off')
   })
 
   it('restores nothing when someone changed any of it', async () => {
@@ -232,7 +256,7 @@ describe('restoring', () => {
       await c.start()
       meddle(w.s)
       w.log.length = 0
-      await c.stop()
+      await switchOff(w)
       expect(w.writes()).toEqual([])
       expect(w.store.snapshot).toBeUndefined()
     }
@@ -243,7 +267,7 @@ describe('restoring', () => {
     const c = w.make()
     await c.start()
     w.s.power = 'preparing'
-    await c.stop()
+    await switchOff(w)
     expect(w.writes()).toEqual(['write power transmit', 'write power standby'])
   })
 
@@ -253,8 +277,8 @@ describe('restoring', () => {
     const c = w.make({ circuitPath: '' })
     await c.start()
     w.s.power = undefined
-    await c.stop()
-    expect(c.getState()).toBe('degraded')
+    const off = await switchOff(w)
+    expect(off.getState()).toBe('degraded')
     expect(w.store.snapshot?.changes).toHaveLength(1)
     expect(w.writes()).toEqual(['write power transmit'])
   })
@@ -264,8 +288,8 @@ describe('restoring', () => {
     const c = w.make()
     await c.start()
     w.s.failWrites.add('power')
-    await c.stop()
-    expect(c.getState()).toBe('degraded')
+    const off = await switchOff(w)
+    expect(off.getState()).toBe('degraded')
     // mode was undone, power failed, circuit not reached
     expect(w.store.snapshot?.changes.map((x) => x.kind)).toEqual(['circuit', 'power'])
   })
@@ -362,7 +386,7 @@ describe('while active', () => {
 })
 
 describe('stop during arming', () => {
-  it('stops waiting and undoes what was done so far', async () => {
+  it('stops waiting, keeps what was done in the snapshot, and switch-off undoes it', async () => {
     const w = world({ circuit: false })
     w.s.bootTicks = 1_000_000
     let release: () => void = () => undefined
@@ -380,6 +404,9 @@ describe('stop during arming', () => {
     release()
     await started
     await stopping
+    expect(w.writes()).toEqual(['write circuit true'])
+    expect(w.store.snapshot?.changes.map((x) => x.kind)).toEqual(['circuit'])
+    await switchOff(w)
     expect(w.writes()).toEqual(['write circuit true', 'write circuit false'])
     expect(w.store.snapshot).toBeUndefined()
   })

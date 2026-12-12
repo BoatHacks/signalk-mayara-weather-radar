@@ -44,7 +44,7 @@ const describe = (c: Change): string => {
 /**
  * The only component that writes to the radar or its circuit (SPEC 13.3, ARCHITECTURE 2.9).
  *
- * Every change is added to the snapshot on disk before it is made. On switch-off or stop, the
+ * Every change is added to the snapshot on disk before it is made. On switch-off, the
  * changes are undone in reverse order, but only when the radar still shows exactly what the
  * plugin set. If anyone changed any of it, nothing is restored and the snapshot is dropped.
  * With the switch off and no snapshot present, no write call exists on any path.
@@ -112,21 +112,14 @@ export class WeatherModeController {
     })
   }
 
-  /** Plugin stop or switch-off: undo what the plugin did, if it is still as the plugin left it. */
+  /**
+   * Plugin stop. Stops any waiting and leaves the radar as it is, snapshot included: undoing
+   * happens only when the weather switch is turned off (the next start with the switch off).
+   * A restart with the switch still on resumes without touching the radar.
+   */
   async stop(): Promise<void> {
     this.stopping = true
     await this.busy
-    const snap = this.o.store.load()
-    if (snap && snap.changes.length > 0 && this.state !== 'released') {
-      // stopping must not wait out a whole warm-up period
-      try {
-        await this.restore(snap, 'plugin stopping', Math.min(this.o.warmUpTimeoutMs, 10_000))
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e)
-        this.set('degraded', `restore failed (${msg}), will retry on next start`)
-        this.event(this.detail)
-      }
-    }
   }
 
   // ---- internals ----

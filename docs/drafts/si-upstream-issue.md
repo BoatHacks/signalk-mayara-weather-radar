@@ -10,7 +10,7 @@ Hi,
 
 I'm working on a Signal K plugin that turns a boat's own marine radar into a source for Storm Intelligence. It reads spokes from mayara-server (in my case a Navico HALO24), puts them on a world-fixed grid using heading and position, masks sea clutter, ARPA targets and land, and serves the result as XYZ tiles. The point is having something offshore, where the shore mosaics don't reach or come in late.
 
-Since SI only loads providers from its own `providers/` folder, an outside plugin can't register one. So I'd like to propose a small adapter that reads a local HTTP API (default `http://127.0.0.1:3910`):
+Since SI only loads providers from its own `providers/` folder, an outside plugin can't register one. So I'd like to propose a small adapter that reads a local HTTP API (for example the plugin route `http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar`, with an optional read-only token):
 
 - `latest` and `timeline` from the plugin's frame list
 - `tile` for an exact frame time (404 otherwise, never a substitute frame)

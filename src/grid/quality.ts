@@ -7,3 +7,5 @@ export const Q_CLUTTER_MASKED = 2
 export const Q_TARGET_MASKED = 4
 export const Q_SHADOWED = 8
 export const Q_STATIONARY = 16
+/** Land, from the coastline chart (signalk-distance-to-shore). */
+export const Q_LAND = 32

@@ -2,18 +2,21 @@
 
 Written during the unattended build session that followed the plans. Each entry is a choice I made without asking, why, and how to undo it. Newest plan at the bottom. Review, then delete entries you have accepted or move the important ones into SPEC section 12.
 
-## Start here
+## Review outcome (2026-12-12)
 
-State at the end of the session: plans 01 to 07 are built and committed, 211 unit tests pass, the build is clean. Plan 08 (install and tuning on the boat) is not started. Nothing has run against a real radar, a real Mayara or a real Storm Intelligence yet.
+Tobi went through the six top entries. What was decided and what changed:
 
-The entries that most need your eyes, in order:
+| Entry | Decision | Change made |
+|---|---|---|
+| D50 cells | Keep cells | SPEC markers now say "accepted". No code change. |
+| D38 to D42 write rules | Accept as built | None. |
+| D41 when to restore | Switch-off only | `stop()` no longer restores. Disabling or restarting the plugin with the switch on leaves the radar and the snapshot as they are; the next start resumes. Turning the switch off restores (the plugin restarts with the switch off and finds the snapshot). SPEC 13.3 updated. |
+| D26 stationary mask | Use the land mask of signalk-distance-to-shore if installed | New land mask from its coastline chart, see D57 to D61. The stationary mask only runs when the chart is not there. |
+| D52 no severity | Ask the SI maintainers | No change; it is question 2 in the draft issue. |
+| D33 transport | Plugin route default | `http.transport` now defaults to `pluginRoute`. Adapter default URL and an `accessToken` setting, see D62. |
+| SI issue draft | Hold until it works | Not posted. |
 
-1. **D50**: the plugin now outlines storm cells, which reverses SPEC decision 1. Storm Intelligence turned out to take cells only as polygons from its source.
-2. **D38 to D42**: exactly what the weather switch writes, when, and how it undoes it. D41 has a question for you (restore on every stop, or only on switch-off).
-3. **D26**: stationary echo detection could hide a storm that sits still for half an hour.
-4. **D52**: cells carry no severity, so Storm Intelligence treats all of them as severe.
-5. **D33**: plugin routes can be opened read-only on server-api 2.38, which may make the loopback listener unnecessary.
-6. `docs/drafts/si-upstream-issue.md`: draft issue for Storm Intelligence, in your voice, not posted.
+One thing to know about D41: disabling the plugin in the admin UI with the switch on now leaves the radar in weather settings and transmitting. To hand the radar back, turn the weather switch off first (save the config), then disable the plugin if you like.
 
 ## Ground rules I kept to
 
@@ -161,3 +164,17 @@ So the plugin now defines cells as connected areas of observed, unmasked echo at
 **D55. New settings `cells.minIntensity` (default 112) and `cells.minAreaKm2` (default 2).** 112 is the "moderate" band of the tile palette. Both are guesses until real weather.
 
 **D56. Open in plan 07:** the end-to-end run inside SI on a Mayara replay. Needs an SI checkout and the Mayara pcap download, which I did not do unattended.
+
+## After the review (2026-12-12)
+
+**D57. Land mask source.** The coastline chart that signalk-distance-to-shore uses: Signal K chart resource `world-display-z0-z11-runtime-z12` (setting `landMask.chartResourceId`), vector tiles, layer `coastline`, read at zoom 12 (its precise level, about 10 m). I read it through the Signal K resources API like distance-to-shore does, so it works whichever plugin serves the chart. If the resource is missing the status says "not-installed" and the stationary mask runs as before; the plugin checks again every minute. Setting `landMask.enabled` turns the whole thing off.
+
+**D58. Which side is land.** OSM coastlines run with land on the left. Every segment votes land for the cell on its left and sea for the cell on its right, and each area between coastlines takes the majority. Coastline cells themselves count as land (shore echo). An area with no votes, or a tie, counts as sea: wrongly hiding weather is the worse mistake. A window with no coastline is all sea, which is right at sea but wrong in the middle of a big island far from its shore (outside radar range, so harmless).
+
+**D59. No new dependencies.** I wrote a small vector tile reader (about 90 lines, `src/land/mvt.ts`) on top of protobufjs, which was already a dependency, instead of adding `@mapbox/vector-tile` and `pbf`. It only reads line features of one layer.
+
+**D60. Access on a secured server.** Like distance-to-shore: on HTTP 401 the plugin files a Signal K access request ("Mayara Weather Radar (reads the coastline chart for its land mask)", read-only). You approve it once under Security > Access Requests; the token goes into the plugin data directory (`signalk-access.json`, file mode 600) and is only sent as a header. Status shows "waiting-for-access" until then. A denied request is not repeated until the plugin restarts. Setting `landMask.signalKBaseUrl` (empty means `http://127.0.0.1:<PORT or 3000>`) is there for servers that only speak https.
+
+**D61. Mask window and cost.** The mask covers the frame window plus 64 cells on each side and is rebuilt in the background once the frame window gets within 32 cells of its edge, so a moving boat never has a frame without land. At the default 24 NM range (1024 cells of about 87 m) the mask is about 100 km across, which is roughly 200 tiles at zoom 12 around 40 degrees north and 330 around 55 degrees (a zoom 12 tile is 9.8 km wide at the equator, less further north). They are fetched 4 at a time from the local server and cached (600 tiles), so a rebuild after moving 2.8 km only fetches the new edge. If that turns out slow on the Pi, reading zoom 11 (4 times fewer tiles, the simplified level of that chart) is a one-line change; I kept 12 because zoom 11 is described as simplified and I have not seen how much. The first frames after start run without the land mask while the tiles load. Not measured on the Pi yet; plan 08 item.
+
+**D62. Plugin route default and the adapter.** The SI adapter now defaults to `http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar` and has an optional `accessToken` setting (sent as `Authorization: Bearer`). On an unsecured server, or one with "allow read-only access" on, no token is needed. Side effect: the plugin entry test no longer opens a socket by default, which settles D37.

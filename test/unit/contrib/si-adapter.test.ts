@@ -106,6 +106,29 @@ describe('Storm Intelligence adapter draft, against the real listener', () => {
     await expect(provider.cellsFromRaw('ECHO', Buffer.from('{"type":"Feature"}'))).rejects.toThrow()
   })
 
+  it('sends a read-only token as a bearer header, never in the URL', async () => {
+    const seen: { url?: string; auth?: string }[] = []
+    const srv = http.createServer((q, s) => {
+      seen.push({ url: q.url, auth: q.headers.authorization })
+      s.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ observedAt: t1 }))
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()))
+    try {
+      const port = (srv.address() as { port: number }).port
+      const withToken: Provider = adapter.create({ common: { requestTimeoutMs: 2000 }, settings: { baseUrl: `http://127.0.0.1:${port}/plugins/x`, accessToken: 'abc' } })
+      await withToken.latest('ECHO')
+      const noToken: Provider = adapter.create({ common: { requestTimeoutMs: 2000 }, settings: { baseUrl: `http://127.0.0.1:${port}` } })
+      await noToken.latest('ECHO')
+      expect(seen).toEqual([
+        { url: '/plugins/x/products/echo/latest', auth: 'Bearer abc' },
+        { url: '/products/echo/latest', auth: undefined }
+      ])
+      expect(adapter.defaults.baseUrl).toBe('http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar')
+    } finally {
+      srv.close()
+    }
+  })
+
   it('refuses answers that are not what it asked for', async () => {
     const bad: Provider = adapter.create({ common: { requestTimeoutMs: 2000 }, settings: { baseUrl: `http://127.0.0.1:${otherPort}` } })
     await expect(bad.latest('ECHO')).rejects.toThrow(/text\/html/)

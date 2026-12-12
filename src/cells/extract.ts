@@ -1,6 +1,6 @@
 import { fromMercator, mercatorPerGround, toMercator } from '../geo/projection'
 import type { EchoFrame } from '../grid/frame'
-import { Q_CLUTTER_MASKED, Q_OBSERVED, Q_SHADOWED, Q_STATIONARY, Q_TARGET_MASKED } from '../grid/quality'
+import { Q_CLUTTER_MASKED, Q_LAND, Q_OBSERVED, Q_SHADOWED, Q_STATIONARY, Q_TARGET_MASKED } from '../grid/quality'
 import { MOTION_APPROACHING, MOTION_RECEDING } from '../mayara/legend'
 
 export interface CellOptions {
@@ -43,7 +43,7 @@ export interface CellCollection {
   features: CellFeature[]
 }
 
-const NOT_WEATHER = Q_CLUTTER_MASKED | Q_TARGET_MASKED | Q_STATIONARY
+const NOT_WEATHER = Q_CLUTTER_MASKED | Q_TARGET_MASKED | Q_STATIONARY | Q_LAND
 
 /**
  * Finds storm cells: connected areas (8-neighbour) of observed weather echo at or above a

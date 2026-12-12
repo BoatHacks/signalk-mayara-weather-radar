@@ -2,6 +2,7 @@ import { FrameStore } from './frames/frame-store'
 import type { EchoFrame } from './grid/frame'
 import { MaskPipeline } from './grid/masks/index'
 import { extractCells, type CellCollection } from './cells/extract'
+import type { LandMaskProvider } from './land/provider'
 import type { TargetPoint } from './mayara/targets'
 import { startListener, type ListenerHandle } from './http/server'
 import { handleApi, type ApiContext } from './http/api'
@@ -26,6 +27,7 @@ export class Runtime {
   private lastCellCount: number | null = null
   private readonly startedAt: number
   private readonly cellCache = new Map<number, CellCollection>()
+  private land: LandMaskProvider | undefined
   private extras: () => Record<string, unknown> = () => ({})
   private lineSuffix: () => string = () => ''
 
@@ -76,6 +78,11 @@ export class Runtime {
     this.lineSuffix = lineSuffix
   }
 
+  /** Coastline land mask, used when its chart is installed. */
+  setLandMask(land: LandMaskProvider): void {
+    this.land = land
+  }
+
   setState(state: RuntimeState, reason: string): void {
     this.state = state
     this.reason = reason
@@ -83,7 +90,9 @@ export class Runtime {
 
   /** Masks a finished frame, stores it, and marks the runtime healthy. */
   ingestFrame(frame: EchoFrame, targets: TargetPoint[]): void {
-    this.lastMaskStats = this.masks.apply(frame, targets)
+    const land = this.land
+    if (land) void land.ensure(frame.spec)
+    this.lastMaskStats = this.masks.apply(frame, targets, land?.lookup(frame.spec), land?.isAvailable() ?? false)
     this.store.add(frame)
     this.lastCellCount = this.cells(frame.observedAt)?.features.length ?? 0
     this.framesIn++

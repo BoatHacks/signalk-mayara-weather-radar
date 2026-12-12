@@ -10,7 +10,7 @@ Storm Intelligence (SI) discovers radar providers only from its own `providers/`
 
 ## Plugin API used by the adapter
 
-Base URL: `http://127.0.0.1:3910` by default (`baseUrl` setting in SI).
+Base URL: `http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar` by default (`baseUrl` setting in SI). If the plugin uses its loopback listener instead, set `http://127.0.0.1:3910`. On a secured Signal K server, put a read-only token in the `accessToken` setting; it is sent as an `Authorization: Bearer` header, never in the URL.
 
 | Adapter call | Plugin request | Notes |
 |---|---|---|

@@ -6,6 +6,7 @@ import { maskSeaClutter } from '../../../src/grid/masks/sea-clutter'
 import { maskShadow } from '../../../src/grid/masks/shadow'
 import {
   Q_CLUTTER_MASKED,
+  Q_LAND,
   Q_OBSERVED,
   Q_SHADOWED,
   Q_STATIONARY,
@@ -281,5 +282,32 @@ describe('MaskPipeline', () => {
     new MaskPipeline(all).apply(f, [])
     expect(Array.from(f.intensity)).toEqual(Array.from(before))
     expect(f.quality.every((q) => (q & Q_OBSERVED) !== 0)).toBe(true)
+  })
+
+  it('with a coastline chart: flags land, offsets a larger mask window, and skips the stationary mask', () => {
+    const run = (landAvailable: boolean) => {
+      const p = new MaskPipeline({ ...all, seaClutter: false, arpa: false, shadow: false, persistenceMinutes: 1 })
+      let last = { land: 0, stationary: 0 }
+      let f = blankFrame()
+      for (let k = 0; k < 40; k++) {
+        f = blankFrame()
+        f.observedAt = k * 60_000
+        setCell(f, 10, 10, 200) // the same echo every frame
+        // mask window 4 cells larger on each side; land only at frame cell (100, 100)
+        const m = { ...f.spec, originI: f.spec.originI - 4, originJ: f.spec.originJ - 4, size: f.spec.size + 8 }
+        const land = new Uint8Array(m.size * m.size)
+        land[(100 + 4) * m.size + (100 + 4)] = 1
+        last = p.apply(f, [], landAvailable ? { spec: m, land } : undefined, landAvailable)
+      }
+      return { f, last }
+    }
+    const withLand = run(true)
+    expect(withLand.last.land).toBe(1)
+    expect(flagsAt(withLand.f, 100, 100) & Q_LAND).toBe(Q_LAND)
+    expect(flagsAt(withLand.f, 10, 10) & Q_STATIONARY).toBe(0)
+    expect(withLand.last.stationary).toBe(0)
+    const without = run(false)
+    expect(without.last.land).toBe(0)
+    expect(flagsAt(without.f, 10, 10) & Q_STATIONARY).toBe(Q_STATIONARY)
   })
 })

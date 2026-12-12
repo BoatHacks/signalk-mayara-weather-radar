@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractCells } from '../../../src/cells/extract'
 import { fromMercator } from '../../../src/geo/projection'
-import { Q_CLUTTER_MASKED, Q_OBSERVED, Q_STATIONARY } from '../../../src/grid/quality'
+import { Q_CLUTTER_MASKED, Q_LAND, Q_OBSERVED, Q_STATIONARY } from '../../../src/grid/quality'
 import { MOTION_APPROACHING } from '../../../src/mayara/legend'
 import { blankFrame, idx, setCell } from '../../synthetic/frames'
 
@@ -62,18 +62,20 @@ describe('extractCells', () => {
     expect(extractCells(f, opts).features).toHaveLength(1)
   })
 
-  it('ignores weak echo, sea clutter, ARPA and stationary echo, and unobserved cells', () => {
+  it('ignores weak echo, sea clutter, ARPA, stationary and land echo, and unobserved cells', () => {
     const f = blankFrame({ lat: 0, lon: 0, size: 256, cellGroundM: 100 })
     block(f, 20, 20, 15, 15, 100) // below threshold
     block(f, 60, 60, 15, 15)
     block(f, 100, 100, 15, 15)
     block(f, 140, 140, 15, 15)
+    block(f, 180, 180, 15, 15)
     for (let r = 0; r < 256; r++) {
       for (let c = 0; c < 256; c++) {
         const i = idx(f, c, r)
         if (c >= 60 && c < 75 && r >= 60 && r < 75) f.quality[i] = Q_OBSERVED | Q_CLUTTER_MASKED
         if (c >= 100 && c < 115 && r >= 100 && r < 115) f.quality[i] = Q_OBSERVED | Q_STATIONARY
         if (c >= 140 && c < 155 && r >= 140 && r < 155) f.quality[i] = 0
+        if (c >= 180 && c < 195 && r >= 180 && r < 195) f.quality[i] = Q_OBSERVED | Q_LAND
       }
     }
     expect(extractCells(f, opts).features).toHaveLength(0)

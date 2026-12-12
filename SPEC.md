@@ -16,7 +16,7 @@ The plugin:
 2. Georeferences them with own-ship heading and position into a world-fixed grid.
 3. Filters out everything that is not precipitation (sea clutter, ships, land, fixed targets).
 4. Serves the result as geo-referenced precipitation tiles in the shape SI's radar provider contract expects.
-5. Outlines storm cells (connected areas of strong echo) as polygons for each frame, because SI takes cells only as polygons from its source (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50).
+5. Outlines storm cells (connected areas of strong echo) as polygons for each frame, because SI takes cells only as polygons from its source (revised in plan 07, accepted: docs/DECISIONS-FOR-REVIEW.md D50).
 6. Lets SI's existing tracker, CPA/TCPA and threat logic do the tracking and threat inference.
 
 ### 1.2 Background
@@ -37,14 +37,14 @@ The plugin:
 | Echo | The `echo` product's content: relative radar echo intensity, 0..255, not rain rate or reflectivity |
 | Shadow | Region behind heavy rain where X-band energy is attenuated, so "no echo" does not mean "no weather" |
 | SI | `signalk-storm-intelligence` |
-| Cell | A connected area of strong, unmasked echo in one frame, outlined as a polygon by this plugin. SI tracks cells across frames; this plugin does not (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50) |
+| Cell | A connected area of strong, unmasked echo in one frame, outlined as a polygon by this plugin. SI tracks cells across frames; this plugin does not (revised in plan 07, accepted: docs/DECISIONS-FOR-REVIEW.md D50) |
 
 ## 2. Domain Rules
 
 1. **Honest semantics.** The product is relative intensity. Metadata must say so and must not claim dBZ or rain rate. This follows SI provider spec section 5 (units refer to the source quantity).
 2. **No-data is not zero.** Shadowed, out-of-range and masked areas are no-data (transparent plus a separate quality layer), not clear air. This follows SI provider spec section 10.
 3. **Only observations.** The product has no nowcast frames. `latest()` returns the most recent completed accumulation.
-4. **No fabrication.** Cells are outlined only from observed, unmasked echo, with the rule documented in the product metadata. No severity or rain rate is attached. Tracking across frames belongs to SI (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50).
+4. **No fabrication.** Cells are outlined only from observed, unmasked echo, with the rule documented in the product metadata. No severity or rain rate is attached. Tracking across frames belongs to SI (revised in plan 07, accepted: docs/DECISIONS-FOR-REVIEW.md D50).
 5. **Georeferencing needs a valid attitude.** Without fresh heading and position the plugin stops publishing new frames instead of smearing returns.
 6. **Not a safety system.** Same disclaimer as SI. The radar is a decision aid, not a replacement for lookout or official warnings.
 
@@ -80,12 +80,12 @@ Failure behaviour: if the radar drops, publish nothing new and report `degraded`
 
 ### 6.1 Public methods / HTTP
 
-The plugin serves these routes. The base URL depends on the transport (ARCHITECTURE 5.3): a loopback listener by default, or the Signal K plugin route `/plugins/signalk-mayara-weather-radar` as an alternative. The paths below are relative to that base.
+The plugin serves these routes. The base URL depends on the transport (ARCHITECTURE 5.3): the Signal K plugin route `/plugins/signalk-mayara-weather-radar` by default (open to read-only users), or a loopback listener as an alternative. The paths below are relative to that base.
 
 - `GET /products` : product catalogue (id, kind, quantity, units, bounds, zoom range, attribution).
 - `GET /products/echo/latest` : latest observation frame time and metadata (`observedAt`, vessel position, `rangeM`, mask counts, tile and cells paths).
 - `GET /products/echo/times` : stored observation times.
-- `GET /products/echo/cells/{time}` : storm cells of that frame as a GeoJSON FeatureCollection (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50).
+- `GET /products/echo/cells/{time}` : storm cells of that frame as a GeoJSON FeatureCollection (revised in plan 07, accepted: docs/DECISIONS-FOR-REVIEW.md D50).
 - `GET /tiles/echo/{time}/{z}/{x}/{y}.png[?format=data]`. `{time}` is an exact frame time in epoch milliseconds; there is no nearest-frame lookup.
 - `GET /status` : state, coverage, masking stats, weather-mode info.
 
@@ -109,15 +109,15 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 - Grid resolution and max range to use.
 - Sweeps per frame, frame interval, max frame age.
 - Sea-clutter ring radius (m) and decay.
-- Persistence-based mask for stationary returns, ARPA mask on/off.
+- Land mask: from the coastline chart of signalk-distance-to-shore when that is installed (on by default, chart resource id configurable). Without it, a persistence-based mask for stationary returns stands in. ARPA mask on/off.
 - Doppler use on/off.
 - Shadow detection on/off.
 - Cadence preset: Responsive (30 s frames), Balanced (60 s, default), Relaxed (5 min). Each sets frame interval and accumulation window; both stay individually overridable.
-- Storm cells: minimum echo strength (default 112 of 255) and minimum area (default 2 km²). These decide what SI sees as a cell, and so what can raise its alarms (revised in plan 07, pending review: D50).
+- Storm cells: minimum echo strength (default 112 of 255) and minimum area (default 2 km²). These decide what SI sees as a cell, and so what can raise its alarms (revised in plan 07, accepted: D50).
 - Weather mode switch (off by default): see 13.3.
 - Radar circuit switch path: the Signal K path of the switch that powers the radar circuit (for example a path under `electrical.switches`), set by the user. Optional. When it is empty the plugin never touches the circuit, whatever the weather switch says, and only uses Mayara's standby/transmit control.
 - Weather-mode notification: on or off (default on). A single Signal K notification while the plugin has the radar on (see 13.4).
-- Tile listener: transport (loopback listener by default, or the Signal K plugin route) and port (default 3910). See ARCHITECTURE 5.3.
+- Tile server: transport (Signal K plugin route by default, or a loopback listener) and the loopback port (default 3910). See ARCHITECTURE 5.3.
 - Warm-up timeout: how long to wait after powering the circuit or leaving standby before expecting spokes, and when to give up and report `degraded`. A configurable value. The default is chosen after installation (see 13.9).
 - Radar gain/sea/rain settings are otherwise the user's responsibility in Mayara. The plugin warns when settings look unsuitable for weather.
 
@@ -127,7 +127,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 
 1. Connect to Mayara, read capabilities, stream spokes of one radar.
 2. Georeference with Signal K heading and position, accumulate into a world grid.
-3. Sea-clutter mask, ARPA/stationary target mask, shadow flagging.
+3. Sea-clutter mask, ARPA target mask, land mask (coastline chart, or stationary echo without it), shadow flagging.
 4. Serve products, latest, tiles and status over HTTP.
 5. Validate end to end against SI by running SI against the plugin through the generic local-tile adapter (patched copy of SI until upstream accepts it).
 6. Deterministic tests from a recorded spoke fixture (Mayara pcap or spoke capture) so development does not need the radar.
@@ -149,7 +149,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 
 ## 12. Design Decisions
 
-1. **Provider and cell outliner, not tracker** (revised in plan 07, pending review: docs/DECISIONS-FOR-REVIEW.md D50). The plugin supplies the raster and outlines each frame's cells as polygons; SI does tracking, CPA/TCPA and threat inference. Reason: SI has no cell detection on raster tiles. Its storm source must advertise `cells` and deliver polygons through `downloadRaw` and `cellsFromRaw` (see SI `index.js` `processStorm`), and SI's provider spec forbids an adapter from making cells up from a product that does not define them. So the product defines them. Originally decided: raster only, with SI detecting cells. That was based on the wrong assumption that SI detects cells itself.
+1. **Provider and cell outliner, not tracker** (revised in plan 07, accepted: docs/DECISIONS-FOR-REVIEW.md D50). The plugin supplies the raster and outlines each frame's cells as polygons; SI does tracking, CPA/TCPA and threat inference. Reason: SI has no cell detection on raster tiles. Its storm source must advertise `cells` and deliver polygons through `downloadRaw` and `cellsFromRaw` (see SI `index.js` `processStorm`), and SI's provider spec forbids an adapter from making cells up from a product that does not define them. So the product defines them. Originally decided: raster only, with SI detecting cells. That was based on the wrong assumption that SI detects cells itself.
 2. **Upstream a generic local-tile provider.** SI loads providers only from its own `providers/` folder, so an external plugin cannot register one. We propose a small generic adapter (configurable local URL for products, latest and tiles) rather than a radar-specific one, which keeps it acceptable upstream. Until merged, run a patched copy. Rejected: forking with a Mayara-specific adapter (permanent maintenance burden). As drafted in plan 07: the provider class reads any server with this plugin's API from a configurable URL, but SI builds its settings and storm source list from each adapter's static product catalogue, so the adapter file itself carries an id and product (`mayara-weather-radar:ECHO`). See D51.
 3. **Spokes, not ARPA.** ARPA tracks discrete solid targets, not diffuse precipitation. ARPA is used only as a mask.
 4. **World-fixed grid via Signal K heading/position.** Lets cells persist as the boat moves and produces frames SI can track across time. Cost: depends on good heading and position data and their latency.
@@ -176,11 +176,11 @@ Do not re-apply bearing alignment or antenna offsets. Those are radar controls (
 
 The HALO24 exposes `Mode` (HALO presets), `Gain`, `Sea`, `SeaState`, `Rain`, `InterferenceRejection`, `NoiseRejection`, `TargetBoost`, `ScanSpeed` and Doppler controls through `/radars/{id}/controls`. Sea and rain filters can remove weather echoes.
 
-**Decided:** the plugin reads controls and reports in `status` when settings look unsuitable for weather (for example auto sea gain, high rain filter). It also offers an **optional weather mode switch**, off by default. When enabled, on start it records the current `Mode` and any control it changes, switches to the configured weather settings, and **restores the recorded values on stop or when the switch is turned off**.
+**Decided:** the plugin reads controls and reports in `status` when settings look unsuitable for weather (for example auto sea gain, high rain filter). It also offers an **optional weather mode switch**, off by default. When enabled, on start it records the current `Mode` and any control it changes, switches to the configured weather settings, and **restores the recorded values when the switch is turned off**. Stopping or restarting the plugin with the switch on leaves the radar as it is; the next start resumes from the snapshot (decided in review, D41).
 Safeguards: persist the recorded values to disk so a crash or server restart can still restore them on the next start; never overwrite a recorded snapshot with weather settings; log every write.
 **Visibility, not blocking:** while the switch has the radar in weather settings, `/status` shows "weather mode set by plugin" with the original and current values, so anyone wondering why the picture changed can find out. The plugin does not refuse to act because another client is connected or ARPA targets are tracked.
 **Power authority (decided):** while the weather switch is on, the plugin may also change the radar's standby/transmit state through Mayara, and may switch on the radar's power circuit (a Signal K switch, exact path configurable, TBD). Its aim is to have the radar transmitting in weather settings for as long as the switch is on. The switch is the user's explicit grant of this authority, and with it off the plugin never writes any control or power state.
-**Restore rule:** on stop, switch-off or restart, restore the saved originals only if the radar's `Mode`, the controls we changed, and the power state we set still equal the values we set (regardless of snapshot age). If anything differs, someone else changed it: drop the snapshot and restore nothing. Restoring power means undoing only what we did: if we switched the circuit on, switch it off; if we moved the radar from standby to transmit, return it to standby; if it was already transmitting, leave it transmitting.
+**Restore rule:** on switch-off (including a start with the switch off and a snapshot on disk), restore the saved originals only if the radar's `Mode`, the controls we changed, and the power state we set still equal the values we set (regardless of snapshot age). If anything differs, someone else changed it: drop the snapshot and restore nothing. Restoring power means undoing only what we did: if we switched the circuit on, switch it off; if we moved the radar from standby to transmit, return it to standby; if it was already transmitting, leave it transmitting.
 **Verify:** which `Mode` preset and control values count as "weather" on the HALO24, and whether to recommend one in the docs.
 
 ### 13.4 Signal K diagnostics

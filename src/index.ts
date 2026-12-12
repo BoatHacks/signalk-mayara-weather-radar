@@ -17,6 +17,10 @@ interface RouteRegistrar {
   get(path: string, handler: (req: MinimalRequest, res: MinimalResponse) => void): unknown
 }
 import { configSchema, resolveConfig, type PluginConfig } from './config'
+import path from 'node:path'
+import { ChartTileSource } from './land/chart-source'
+import { LandMaskProvider } from './land/provider'
+import { SignalKAccess } from './land/signalk-access'
 import { LivePipeline } from './live'
 import { MayaraClient } from './mayara/client'
 import { MayaraControls } from './mayara/controls'
@@ -65,6 +69,18 @@ export = function createPlugin(app: ServerAPI): Plugin {
           app.setPluginError(`Tile service could not start: ${msg}`)
         })
 
+      // ---- land mask from the distance-to-shore coastline chart, if installed ----
+      let landMask: LandMaskProvider | undefined
+      if (cfg.landMask.enabled) {
+        const access = new SignalKAccess({
+          baseUrl: cfg.landMask.signalKBaseUrl || `http://127.0.0.1:${process.env.PORT || 3000}`,
+          stateFile: path.join(app.getDataDirPath(), 'signalk-access.json'),
+          description: 'Mayara Weather Radar (reads the coastline chart for its land mask)'
+        })
+        landMask = new LandMaskProvider({ source: new ChartTileSource(access, cfg.landMask.chartResourceId), log: (m) => app.debug(m) })
+        rt.setLandMask(landMask)
+      }
+
       // ---- radar input ----
       const client = new MayaraClient({
         baseUrl: cfg.mayara.url,
@@ -105,7 +121,7 @@ export = function createPlugin(app: ServerAPI): Plugin {
       monitorTimer.unref?.()
 
       rt.setExtras(
-        () => ({ radar: live.stats(), weatherMode: ctl.status() }),
+        () => ({ radar: live.stats(), weatherMode: ctl.status(), landMask: landMask?.status() ?? { state: 'disabled' } }),
         () => {
           const w = ctl.getState()
           return w === 'off' ? '' : `; weather mode ${w}`
