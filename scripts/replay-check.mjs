@@ -239,7 +239,7 @@ console.log(`output:       ${path.resolve(outDir)}`)
 
 let fail = ''
 if (!result.radar) fail = 'radar not found'
-else if (spokeStats.spokes === 0) fail = 'no spokes decoded'
+else if (spokeStats.spokes + secondSpokes === 0) fail = 'no spokes decoded'
 else if (expectFrames && !latest) fail = 'no frame published'
 if (fail) {
   console.error(`FAIL: ${fail}`)
