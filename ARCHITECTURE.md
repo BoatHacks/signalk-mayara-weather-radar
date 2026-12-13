@@ -170,7 +170,7 @@ Not a code dependency. Interface is the HTTP contract of 2.8 plus the generic lo
 mayara-weather-radar/
   SPEC.md  ARCHITECTURE.md  IMPLEMENTATION_CHECKLIST.md  README.md  LICENSE
   package.json  tsconfig.json  vitest.config.ts  .gitattributes  .gitignore
-  .github/workflows/        test.yml, publish.yml (OIDC publish, see npm-oidc-publish skill)
+  .github/workflows/        plugin-ci.yml (Signal K's shared plugin CI), publish.yml (OIDC publish, see npm-oidc-publish skill), mayara-replay.yml (manual, see SPEC 13.7)
   docs/plans/               one plan per work package (README.md is the index)
   src/
     index.ts                plugin entry: start, stop, schema

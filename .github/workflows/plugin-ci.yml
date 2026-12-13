@@ -1,0 +1,19 @@
+name: SignalK Plugin CI
+
+# Signal K's shared plugin CI: builds once, then installs and tests the build on
+# Linux x64 and arm64 (Raspberry Pi) with Node 22, 24 and 26.
+# Branch protection requires its aggregate check, "plugin-ci / CI Status".
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-ci:
+    uses: SignalK/signalk-server/.github/workflows/plugin-ci.yml@master
+    with:
+      test-command: npm run typecheck && npm test
