@@ -74,8 +74,9 @@ jobs:
             echo "::group::$name"
             "$M" --pcap "$file" --repeat --brand navico --no-telemetry --no-mdns -p 6502 > "$out/mayara.log" 2>&1 &
             pid=$!
-            for i in $(seq 1 60); do
-              curl -sf http://127.0.0.1:6502/signalk/v2/api/vessels/self/radars > /dev/null && break
+            # wait until mayara has found the radar in the capture, not just until it answers
+            for i in $(seq 1 120); do
+              curl -sf http://127.0.0.1:6502/signalk/v2/api/vessels/self/radars | grep -q '"brand"' && break
               sleep 1
             done
             node scripts/replay-check.mjs --mayara http://127.0.0.1:6502 --seconds "$SECONDS_PER_CAPTURE" --out "$out" "$@" | tee "$out/summary.txt"

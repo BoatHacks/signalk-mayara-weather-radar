@@ -59,7 +59,7 @@ describe('radar list', () => {
 
   it('parses entries and skips malformed ones', () => {
     const radars = parseRadarList(list)
-    expect(radars).toEqual([{ id: 'nav1034A', name: 'HALO 034A', brand: 'Navico', model: 'HALO24' }])
+    expect(radars).toEqual([{ id: 'nav1034A', name: 'HALO 034A', brand: 'Navico', model: 'HALO24', address: '192.168.1.50' }])
   })
 
   it('throws when the response has no radars object', () => {
@@ -75,5 +75,19 @@ describe('radar list', () => {
     expect(() => chooseRadar([], '')).toThrow(/no radar/)
     const two = [...one, { id: 'b', name: 'b', brand: 'x' }]
     expect(() => chooseRadar(two, '')).toThrow(/several radars/)
+  })
+
+  it('uses range A of a dual-range radar, which mayara lists as two radars', () => {
+    const dual = parseRadarList({
+      radars: {
+        nav1034B: { name: 'HALO24 034 B', brand: 'Navico', model: 'HALO24', radarIpAddress: '10.56.0.24' },
+        nav1034A: { name: 'Halo', brand: 'Navico', model: 'HALO24', radarIpAddress: '10.56.0.24' }
+      }
+    })
+    expect(dual[0]?.address).toBe('10.56.0.24')
+    expect(chooseRadar(dual, '').id).toBe('nav1034A')
+    expect(chooseRadar(dual, 'nav1034B').id).toBe('nav1034B')
+    const other = [...dual, { id: 'nav9999A', name: 'x', brand: 'Navico', address: '10.56.0.99' }]
+    expect(() => chooseRadar(other, '')).toThrow(/several radars/)
   })
 })

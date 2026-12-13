@@ -13,6 +13,8 @@ export interface RadarSummary {
   name: string
   brand: string
   model?: string
+  /** The scanner's address; the two ranges of a dual-range radar share it. */
+  address?: string
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -58,12 +60,17 @@ export function parseRadarList(raw: unknown): RadarSummary[] {
       brand: typeof info.brand === 'string' ? info.brand : 'unknown'
     }
     if (typeof info.model === 'string') summary.model = info.model
+    if (typeof info.radarIpAddress === 'string') summary.address = info.radarIpAddress
     out.push(summary)
   }
   return out
 }
 
-/** Chooses the radar to use: the configured one, or the only one found. */
+/**
+ * Chooses the radar to use: the configured one, or the only one found.
+ * Mayara lists a dual-range radar (Navico HALO) as two radars, ids ending
+ * in A and B, with the same scanner address; then range A is used.
+ */
 export function chooseRadar(radars: RadarSummary[], configuredId: string): RadarSummary {
   if (configuredId) {
     const found = radars.find((r) => r.id === configuredId)
@@ -72,6 +79,10 @@ export function chooseRadar(radars: RadarSummary[], configuredId: string): Radar
   }
   if (radars.length === 0) throw new Error('no radar found on mayara-server')
   if (radars.length > 1) {
+    const address = radars[0]?.address
+    if (address && radars.every((r) => r.address === address)) {
+      return [...radars].sort((a, b) => a.id.localeCompare(b.id))[0] as RadarSummary
+    }
     throw new Error(`several radars found (${radars.map((r) => r.id).join(', ')}); set the radar id in the plugin config`)
   }
   return radars[0] as RadarSummary
