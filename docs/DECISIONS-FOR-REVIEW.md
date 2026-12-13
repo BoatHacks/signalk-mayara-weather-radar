@@ -2,6 +2,8 @@
 
 Written during the unattended build session that followed the plans. Each entry is a choice I made without asking, why, and how to undo it. Newest plan at the bottom. Review, then delete entries you have accepted or move the important ones into SPEC section 12.
 
+**Current state (2026-12-13):** plans 01 to 07 built, review decisions applied (below), 229 unit tests pass, CI green. The repository is public as `BoatHacks/signalk-mayara-weather-radar` (D63 to D67). Plan 08 (install and tuning on the boat) is not started, and nothing is published to npm.
+
 ## Review outcome (2026-12-12)
 
 Tobi went through the six top entries. What was decided and what changed:
@@ -18,7 +20,7 @@ Tobi went through the six top entries. What was decided and what changed:
 
 One thing to know about D41: disabling the plugin in the admin UI with the switch on now leaves the radar in weather settings and transmitting. To hand the radar back, turn the weather switch off first (save the config), then disable the plugin if you like.
 
-## Ground rules I kept to
+## Ground rules I kept to (during the unattended session)
 
 - Commits only. **Nothing was pushed.** The branch is 8 commits ahead of `origin/main` (docs, then one per plan 01 to 07), plus this summary.
 - No outreach to anyone (no issues, PRs or comments on OpenFairWind or Mayara).
@@ -178,3 +180,17 @@ So the plugin now defines cells as connected areas of observed, unmasked echo at
 **D61. Mask window and cost.** The mask covers the frame window plus 64 cells on each side and is rebuilt in the background once the frame window gets within 32 cells of its edge, so a moving boat never has a frame without land. At the default 24 NM range (1024 cells of about 87 m) the mask is about 100 km across, which is roughly 200 tiles at zoom 12 around 40 degrees north and 330 around 55 degrees (a zoom 12 tile is 9.8 km wide at the equator, less further north). They are fetched 4 at a time from the local server and cached (600 tiles), so a rebuild after moving 2.8 km only fetches the new edge. If that turns out slow on the Pi, reading zoom 11 (4 times fewer tiles, the simplified level of that chart) is a one-line change; I kept 12 because zoom 11 is described as simplified and I have not seen how much. The first frames after start run without the land mask while the tiles load. Not measured on the Pi yet; plan 08 item.
 
 **D62. Plugin route default and the adapter.** The SI adapter now defaults to `http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar` and has an optional `accessToken` setting (sent as `Authorization: Bearer`). On an unsecured server, or one with "allow read-only access" on, no token is needed. Side effect: the plugin entry test no longer opens a socket by default, which settles D37.
+
+## Repository housekeeping (2026-12-12 to 2026-12-13)
+
+All done at Tobi's request, each push and GitHub change confirmed first.
+
+**D63. Renamed to `signalk-mayara-weather-radar`.** The GitHub repository now matches the npm package and plugin id. GitHub redirects the old URL. `package.json` repository, bugs and homepage links point at the new name. The local folder is still `mayara-weather-radar`.
+
+**D64. Commit email rewritten.** All commits before the switch to public were rewritten so author and committer use the GitHub noreply address (`75011426+humppafreak@users.noreply.github.com`) instead of a personal one, then force-pushed. Only the email changed: trees, dates and messages are the same, hashes are new. The old CI run that referenced the previous history was deleted, and the global git config now uses the noreply address. A privacy check found nothing else to change: names, the boat name and the test coordinates (43.5 N 16.4 E) were kept on purpose.
+
+**D65. Made public.** SPEC 13.9 and ARCHITECTURE 8 now say the repository is public and that the first npm publication waits until the plugin is proven on the boat (plan 08). This decisions log and the unposted SI issue draft (`docs/drafts/si-upstream-issue.md`) stay in the repository by choice.
+
+**D66. Branch protection on `main`.** Same policy as the other public BoatHacks repositories: required checks `test (20)` and `test (22)` with the branch up to date, no force-push or deletion, review conversations resolved before merge, no required approvals, admins exempt (direct commits and force-pushes by the maintainer still work). If the Node matrix in `test.yml` changes, update the required check names, or contributor PRs will wait forever on a check that never reports.
+
+**D67. GitHub Actions bumped to v7.** `actions/checkout` and `actions/setup-node` moved from v4 to the `@v7` major tags in both workflows. Their breaking changes do not apply here: they need runner 2.327.1 or newer (GitHub-hosted runners have it), and setup-node's automatic npm caching only starts when `package.json` has a `packageManager` field, which it does not. This removed the Node 20 deprecation warning. The test workflow passed on v7; the publish workflow first runs on v7 at the next release.
