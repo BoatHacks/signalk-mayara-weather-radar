@@ -10,6 +10,11 @@ const RAD_TO_DEG = 180 / Math.PI
 export interface LiveOptions {
   config: PluginConfig
   client: MayaraClient
+  /**
+   * The other range of a dual-range radar, read into the same grid ("both"). Used only when
+   * it is found and has the same spokes per revolution as the main radar.
+   */
+  secondClient?: MayaraClient
   runtime: Runtime
   log?: (msg: string) => void
   now?: () => number
@@ -29,6 +34,9 @@ export interface LiveOptions {
 export class LivePipeline {
   private acc: Accumulator | undefined
   private targets: TargetPoint[] = []
+  /** The second range is found and usable. */
+  private secondOk = false
+  private secondNote = ''
   private wantStream = false
   private stopped = false
   private timers: ReturnType<typeof setInterval>[] = []
@@ -44,6 +52,9 @@ export class LivePipeline {
 
   start(): void {
     this.unsubscribe.push(this.o.client.onSpokes((spokes) => this.acc?.addSpokes(spokes, this.now())))
+    if (this.o.secondClient) {
+      this.unsubscribe.push(this.o.secondClient.onSpokes((spokes) => this.acc?.addSpokes(spokes, this.now())))
+    }
     this.unsubscribe.push(
       this.o.client.onState((state, detail) => {
         if (state === 'backoff') this.o.runtime.setState('degraded', `radar stream lost${detail ? `: ${detail}` : ''}`)
@@ -75,9 +86,12 @@ export class LivePipeline {
   setStreaming(on: boolean): void {
     this.wantStream = on
     if (!this.acc) return
-    if (on) this.o.client.startSpokes()
-    else {
+    if (on) {
+      this.o.client.startSpokes()
+      if (this.secondOk) this.o.secondClient?.startSpokes()
+    } else {
       this.o.client.stopSpokes()
+      this.o.secondClient?.stopSpokes()
       this.acc.reset()
       this.o.runtime.setState('waiting', 'not collecting: weather switch off and passive collection off')
     }
@@ -91,9 +105,16 @@ export class LivePipeline {
     return {
       radar: this.o.client.getRadar() ?? null,
       connection: this.o.client.getState(),
+      secondRange: this.o.secondClient
+        ? {
+            radar: this.secondOk ? (this.o.secondClient.getRadar() ?? null) : null,
+            connection: this.o.secondClient.getState(),
+            note: this.secondNote
+          }
+        : null,
       streaming: this.isStreaming(),
       accumulator: this.acc?.stats() ?? null,
-      rejectedSpokes: this.o.client.getRejectTotals(),
+      rejectedSpokes: mergeCounts(this.o.client.getRejectTotals(), this.o.secondClient?.getRejectTotals()),
       arpaTargets: this.targets.length
     }
   }
@@ -105,6 +126,7 @@ export class LivePipeline {
     if (this.retry) clearTimeout(this.retry)
     for (const u of this.unsubscribe) u()
     this.o.client.stopSpokes()
+    this.o.secondClient?.stopSpokes()
   }
 
   private async discover(): Promise<void> {
@@ -128,6 +150,8 @@ export class LivePipeline {
         (frame) => this.o.runtime.ingestFrame(frame, this.targets)
       )
       this.log(`radar ${radar.name} (${radar.id}) found, ${capabilities.spokesPerRevolution} spokes per revolution`)
+      await this.discoverSecond(capabilities.spokesPerRevolution)
+      if (this.stopped) return
       this.o.runtime.setState('waiting', this.wantStream ? 'waiting for the first frame' : 'not collecting: weather switch off and passive collection off')
       this.setStreaming(this.wantStream)
     } catch (e) {
@@ -138,12 +162,47 @@ export class LivePipeline {
     }
   }
 
+  /** Finds the second range for "both". Without it the main radar still works on its own. */
+  private async discoverSecond(spokesPerRevolution: number): Promise<void> {
+    const second = this.o.secondClient
+    if (!second) return
+    this.secondOk = false
+    try {
+      const { radar, capabilities } = await second.discover()
+      if (capabilities.spokesPerRevolution !== spokesPerRevolution) {
+        this.secondNote = `not used: ${capabilities.spokesPerRevolution} spokes per revolution, main radar has ${spokesPerRevolution}`
+      } else {
+        this.secondOk = true
+        this.secondNote = ''
+        this.log(`second range ${radar.name} (${radar.id}) found, read into the same grid`)
+        return
+      }
+    } catch (e) {
+      this.secondNote = `not used: ${e instanceof Error ? e.message : String(e)}`
+    }
+    this.log(`second range ${this.secondNote}`)
+  }
+
   private async pollTargets(): Promise<void> {
     if (!this.isStreaming() || !this.o.config.masks.arpa) return
     try {
-      this.targets = parseTargets(await this.o.client.getTargets())
+      const lists = [parseTargets(await this.o.client.getTargets())]
+      if (this.secondOk && this.o.secondClient) {
+        try {
+          lists.push(parseTargets(await this.o.secondClient.getTargets()))
+        } catch {
+          // the main radar's targets are enough
+        }
+      }
+      this.targets = lists.flat()
     } catch {
       // keep the last list; a missing target list only weakens one mask
     }
   }
+}
+
+function mergeCounts(a: Record<string, number>, b?: Record<string, number>): Record<string, number> {
+  const out = { ...a }
+  for (const [k, n] of Object.entries(b ?? {})) out[k] = (out[k] ?? 0) + n
+  return out
 }

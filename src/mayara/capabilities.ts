@@ -66,24 +66,36 @@ export function parseRadarList(raw: unknown): RadarSummary[] {
   return out
 }
 
+/** Which range of a dual-range radar to use: the first (A), the second (B) or both. */
+export type DualRangeChoice = 'A' | 'B' | 'both'
+
 /**
- * Chooses the radar to use: the configured one, or the only one found.
- * Mayara lists a dual-range radar (Navico HALO) as two radars, ids ending
- * in A and B, with the same scanner address; then range A is used.
+ * Chooses the radars to read, main one first.
+ *
+ * A configured radar id picks exactly that radar. Otherwise the only radar found is used.
+ * Mayara lists a dual-range radar (Navico HALO) as two radars, ids ending in A and B, with
+ * the same scanner address; then `dualRange` decides: A, B, or both with B as the main one
+ * (the one the weather mode switch controls).
  */
-export function chooseRadar(radars: RadarSummary[], configuredId: string): RadarSummary {
+export function chooseRadars(radars: RadarSummary[], configuredId: string, dualRange: DualRangeChoice = 'B'): RadarSummary[] {
   if (configuredId) {
     const found = radars.find((r) => r.id === configuredId)
     if (!found) throw new Error(`radar "${configuredId}" not found (available: ${radars.map((r) => r.id).join(', ') || 'none'})`)
-    return found
+    return [found]
   }
   if (radars.length === 0) throw new Error('no radar found on mayara-server')
-  if (radars.length > 1) {
-    const address = radars[0]?.address
-    if (address && radars.every((r) => r.address === address)) {
-      return [...radars].sort((a, b) => a.id.localeCompare(b.id))[0] as RadarSummary
-    }
-    throw new Error(`several radars found (${radars.map((r) => r.id).join(', ')}); set the radar id in the plugin config`)
+  if (radars.length === 1) return [radars[0] as RadarSummary]
+  const address = radars[0]?.address
+  if (radars.length === 2 && address && radars.every((r) => r.address === address)) {
+    const [a, b] = [...radars].sort((x, y) => x.id.localeCompare(y.id)) as [RadarSummary, RadarSummary]
+    if (dualRange === 'A') return [a]
+    if (dualRange === 'B') return [b]
+    return [b, a]
   }
-  return radars[0] as RadarSummary
+  throw new Error(`several radars found (${radars.map((r) => r.id).join(', ')}); set the radar id in the plugin config`)
+}
+
+/** The main radar to read; see chooseRadars. */
+export function chooseRadar(radars: RadarSummary[], configuredId: string, dualRange: DualRangeChoice = 'B'): RadarSummary {
+  return chooseRadars(radars, configuredId, dualRange)[0] as RadarSummary
 }

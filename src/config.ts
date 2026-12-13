@@ -4,6 +4,8 @@
  * See SPEC section 9.
  */
 
+import type { DualRangeChoice } from './mayara/capabilities'
+
 export type CadencePresetName = 'responsive' | 'balanced' | 'relaxed'
 
 export interface CadencePreset {
@@ -27,6 +29,8 @@ export interface PluginConfig {
     url: string
     /** Radar id; empty means use the only radar found. */
     radarId: string
+    /** Dual-range radar (Navico HALO) and no radar id: use range A, range B or both. */
+    dualRange: DualRangeChoice
     /**
      * Open the spoke stream even while the weather switch is off. Mayara keeps the radar
      * transmitting for as long as anyone holds a spoke stream open, so this stops the radar
@@ -100,7 +104,7 @@ export interface PluginConfig {
 }
 
 export const DEFAULT_CONFIG: PluginConfig = {
-  mayara: { url: 'http://localhost:6502', radarId: '', passiveCollection: false },
+  mayara: { url: 'http://localhost:6502', radarId: '', dualRange: 'B', passiveCollection: false },
   grid: { maxRangeNm: 24, size: 1024 },
   cadence: { preset: 'balanced', frameIntervalSec: null, windowSec: null, keepSec: 7200 },
   georeference: { maxFixAgeSec: 2 },
@@ -195,6 +199,7 @@ export function resolveConfig(raw: unknown): PluginConfig {
     mayara: {
       url: pickString(mayara.url, d.mayara.url).replace(/\/+$/, '') || d.mayara.url,
       radarId: pickString(mayara.radarId, d.mayara.radarId),
+      dualRange: pickEnum(mayara.dualRange, ['A', 'B', 'both'] as const, d.mayara.dualRange),
       passiveCollection: pickBool(mayara.passiveCollection, d.mayara.passiveCollection)
     },
     grid: {
@@ -256,8 +261,18 @@ export function configSchema(): object {
           radarId: {
             type: 'string',
             title: 'Radar id',
-            description: 'Leave empty to use the only radar found.',
+            description: 'Leave empty to use the only radar found. A radar id set here is used on its own, and the dual-range setting below does not apply.',
             default: d.mayara.radarId
+          },
+          dualRange: {
+            type: 'string',
+            title: 'Dual-range radar: which range to use',
+            description:
+              'For a radar with two ranges, such as a Navico HALO, which Mayara lists as two radars (A and B). ' +
+              'Both reads the two ranges into one picture; the weather mode switch then controls range B.',
+            enum: ['B', 'A', 'both'],
+            enumNames: ['Range B (second)', 'Range A (first)', 'Both ranges'],
+            default: d.mayara.dualRange
           },
           passiveCollection: {
             type: 'boolean',

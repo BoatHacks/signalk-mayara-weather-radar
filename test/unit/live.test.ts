@@ -6,7 +6,8 @@ import type { Spoke } from '../../src/mayara/decoder'
 import { Runtime } from '../../src/runtime'
 import { sweep, testPixelMap } from '../synthetic/spokes'
 
-function fakeClient(opts: { failDiscover?: number } = {}) {
+function fakeClient(opts: { failDiscover?: number; id?: string; spokesPerRevolution?: number; noSecond?: boolean } = {}) {
+  const id = opts.id ?? 'nav1'
   let fails = opts.failDiscover ?? 0
   const spokeCbs: ((s: Spoke[]) => void)[] = []
   const calls: string[] = []
@@ -15,16 +16,17 @@ function fakeClient(opts: { failDiscover?: number } = {}) {
     emit: (s: Spoke[]) => spokeCbs.forEach((cb) => cb(s)),
     onSpokes: (cb: (s: Spoke[]) => void) => (spokeCbs.push(cb), () => undefined),
     onState: () => () => undefined,
-    getRadar: () => ({ id: 'nav1', name: 'HALO24', brand: 'Navico' }),
+    getRadar: () => ({ id, name: 'HALO24', brand: 'Navico' }),
     getState: () => 'idle',
     getRejectTotals: () => ({}),
     getTargets: async () => ({ targets: [] }),
     discover: async () => {
       calls.push('discover')
       if (fails-- > 0) throw new Error('ECONNREFUSED')
+      if (opts.noSecond) throw new Error('no second range: the radar is not listed as a dual-range radar')
       return {
-        radar: { id: 'nav1', name: 'HALO24', brand: 'Navico' },
-        capabilities: { spokesPerRevolution: 360, maxSpokeLength: 256, maxRangeM: 44_448, hasDoppler: true, legend: testPixelMap() }
+        radar: { id, name: 'HALO24', brand: 'Navico' },
+        capabilities: { spokesPerRevolution: opts.spokesPerRevolution ?? 360, maxSpokeLength: 256, maxRangeM: 44_448, hasDoppler: true, legend: testPixelMap() }
       }
     },
     startSpokes: () => calls.push('startSpokes'),
@@ -111,6 +113,58 @@ describe('LivePipeline', () => {
     const st = rt.status()
     expect(live.stats().accumulator?.spokesUsed).toBeGreaterThan(0)
     expect(st.frames.produced).toBeGreaterThan(0)
+  })
+
+  it('reads both ranges of a dual-range radar into the same grid', async () => {
+    let now = 0
+    const cfg = resolveConfig({ cadence: { preset: 'responsive' } })
+    const main = fakeClient({ id: 'nav1034B' })
+    const second = fakeClient({ id: 'nav1034A' })
+    live = new LivePipeline({
+      config: cfg,
+      client: main as unknown as MayaraClient,
+      secondClient: second as unknown as MayaraClient,
+      runtime: new Runtime(cfg, () => now),
+      now: () => now
+    })
+    live.setStreaming(true)
+    live.start()
+    await flush()
+    expect(main.calls).toEqual(['discover', 'startSpokes'])
+    expect(second.calls).toEqual(['discover', 'startSpokes'])
+    expect(live.stats().secondRange?.radar?.id).toBe('nav1034A')
+
+    const vessel = { lat: 45, lon: 10, headingDeg: 0 }
+    const spokes = sweep([{ lat: 45, lon: 10.05, radiusM: 1500, value: 15 }], vessel, { spokesPerRevolution: 360, samplesPerSpoke: 256, rangeM: 10_000 })
+    main.emit([])
+    now = 20_000
+    live.heading(0)
+    live.position({ latitude: 45, longitude: 10 })
+    main.emit(spokes)
+    second.emit(spokes)
+    expect(live.stats().accumulator?.spokesUsed).toBe(720)
+
+    live.setStreaming(false)
+    expect(second.calls.at(-1)).toBe('stopSpokes')
+  })
+
+  it('works on the main radar alone when the second range is missing or does not match', async () => {
+    for (const second of [fakeClient({ noSecond: true }), fakeClient({ id: 'nav1034A', spokesPerRevolution: 2048 })]) {
+      const main = fakeClient({ id: 'nav1034B' })
+      live = new LivePipeline({
+        config: resolveConfig({}),
+        client: main as unknown as MayaraClient,
+        secondClient: second as unknown as MayaraClient,
+        runtime: new Runtime(resolveConfig({}))
+      })
+      live.setStreaming(true)
+      live.start()
+      await flush()
+      expect(main.calls).toEqual(['discover', 'startSpokes'])
+      expect(second.calls).toEqual(['discover'])
+      expect(live.stats().secondRange?.note).toMatch(/^not used: /)
+      live.stop()
+    }
   })
 
   it('ignores garbage navigation values', async () => {

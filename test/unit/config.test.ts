@@ -43,9 +43,17 @@ describe('resolveConfig', () => {
     })
     expect(c.mayara.url).toBe('http://tinarasia:6502')
     expect(c.mayara.radarId).toBe('radar-1')
+    expect(c.mayara.dualRange).toBe('B')
     expect(c.weatherSwitch.enabled).toBe(true)
     expect(c.weatherSwitch.circuitSwitchPath).toBe('electrical.switches.radar.state')
     expect(c.http).toEqual({ transport: 'loopback', port: 4000 })
+  })
+
+  it('reads the dual-range choice, range B by default', () => {
+    expect(resolveConfig({}).mayara.dualRange).toBe('B')
+    expect(resolveConfig({ mayara: { dualRange: 'A' } }).mayara.dualRange).toBe('A')
+    expect(resolveConfig({ mayara: { dualRange: 'both' } }).mayara.dualRange).toBe('both')
+    expect(resolveConfig({ mayara: { dualRange: 'C' } }).mayara.dualRange).toBe('B')
   })
 
   it('falls back on wrong types and unknown enum values', () => {

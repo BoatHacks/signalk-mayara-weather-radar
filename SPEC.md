@@ -106,6 +106,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 ## 9. Configuration
 
 - Mayara URL and radar id (auto-discover when there is one radar).
+- Dual-range radar (a Navico HALO, which Mayara lists as two radars A and B): range B (default), range A, or both read into one picture. Applies only when no radar id is set. With both, range B is the main radar: the weather mode switch controls it, and range A is used only when it has the same spokes per revolution.
 - Grid resolution and max range to use.
 - Sweeps per frame, frame interval, max frame age.
 - Sea-clutter ring radius (m) and decay.
@@ -136,7 +137,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 
 - Doppler-derived radial velocity as a second product (note: only cells' radial component).
 - Pitch/roll compensation if a source is available.
-- Multiple radars, dual-range.
+- Multiple separate radars (dual-range on one radar is supported, see section 9).
 - Frame archive and replay.
 - A coverage and mask tuning preview UI.
 - Proposing an SI hook for externally supplied cell polygons.
@@ -165,7 +166,7 @@ Known from Mayara's `RadarMessage.proto`: each spoke carries `angle` (spoke inde
 
 **Default:** the legend is authoritative. Classify each byte through the legend into echo intensity versus Doppler classes instead of assuming a fixed bit depth. Do not hardcode HALO24 numbers.
 **Verify:** how Doppler classes appear in the legend and whether they share the spoke stream (they appear to). Use Mayara's `navico-halo24.pcap.gz` capture for this.
-**Found in replay (2026-12-13):** Mayara v3.17.6 replaying its own HALO captures (see 13.7). The HALO24 reports 2048 spokes per revolution, 1024 samples per spoke, Doppler supported. Its legend has 16 echo levels (bytes 0 to 15), byte 16 a type the plugin does not count as echo, byte 17 Doppler approaching and byte 18 Doppler receding, all in the same spoke stream; higher bytes are unused. The demo capture's spokes reach byte 18, so Doppler pixels are really there, but no storm cell in it held any (a harbour scene, no weather). The HALO20+ capture reports the same layout. Mayara lists a dual-range HALO as two radars, ids ending in A and B with the same scanner address; with no radar id configured the plugin uses A.
+**Found in replay (2026-12-13):** Mayara v3.17.6 replaying its own HALO captures (see 13.7). The HALO24 reports 2048 spokes per revolution, 1024 samples per spoke, Doppler supported. Its legend has 16 echo levels (bytes 0 to 15), byte 16 a type the plugin does not count as echo, byte 17 Doppler approaching and byte 18 Doppler receding, all in the same spoke stream; higher bytes are unused. The demo capture's spokes reach byte 18, so Doppler pixels are really there, but no storm cell in it held any (a harbour scene, no weather). The HALO20+ capture reports the same layout. Mayara lists a dual-range HALO as two radars, ids ending in A and B with the same scanner address; with no radar id configured the plugin uses range B by default, or A, or both (section 9). These captures hold spokes for range A only.
 
 ### 13.2 Georeferencing and heading latency
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseRadar, parseCapabilities, parseRadarList } from '../../../src/mayara/capabilities'
+import { chooseRadar, chooseRadars, parseCapabilities, parseRadarList } from '../../../src/mayara/capabilities'
 
 const legend = {
   pixels: [
@@ -77,7 +77,7 @@ describe('radar list', () => {
     expect(() => chooseRadar(two, '')).toThrow(/several radars/)
   })
 
-  it('uses range A of a dual-range radar, which mayara lists as two radars', () => {
+  it('picks the range of a dual-range radar, which mayara lists as two radars', () => {
     const dual = parseRadarList({
       radars: {
         nav1034B: { name: 'HALO24 034 B', brand: 'Navico', model: 'HALO24', radarIpAddress: '10.56.0.24' },
@@ -85,8 +85,16 @@ describe('radar list', () => {
       }
     })
     expect(dual[0]?.address).toBe('10.56.0.24')
-    expect(chooseRadar(dual, '').id).toBe('nav1034A')
-    expect(chooseRadar(dual, 'nav1034B').id).toBe('nav1034B')
+    // default: range B, the second one
+    expect(chooseRadar(dual, '').id).toBe('nav1034B')
+    expect(chooseRadars(dual, '', 'A').map((r) => r.id)).toEqual(['nav1034A'])
+    expect(chooseRadars(dual, '', 'B').map((r) => r.id)).toEqual(['nav1034B'])
+    // both: B is the main radar, A the second
+    expect(chooseRadars(dual, '', 'both').map((r) => r.id)).toEqual(['nav1034B', 'nav1034A'])
+    // a configured id is used on its own, whatever the range setting
+    expect(chooseRadars(dual, 'nav1034A', 'both').map((r) => r.id)).toEqual(['nav1034A'])
+    // a single radar is used whatever the range setting
+    expect(chooseRadars(dual.slice(0, 1), '', 'both')).toHaveLength(1)
     const other = [...dual, { id: 'nav9999A', name: 'x', brand: 'Navico', address: '10.56.0.99' }]
     expect(() => chooseRadar(other, '')).toThrow(/several radars/)
   })

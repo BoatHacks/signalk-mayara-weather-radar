@@ -15,9 +15,10 @@ will contain.
 - Reads the radar picture (spokes) from `mayara-server` over its Signal K
   radar API, with automatic discovery and reconnect. The byte legend Mayara
   reports is used as given, including the Doppler classes of a Navico HALO.
-- A dual-range Navico HALO, which Mayara lists as two radars (A and B), is
-  used through range A without any setting. A radar id in the config still
-  picks a specific radar.
+- A dual-range Navico HALO, which Mayara lists as two radars (A and B),
+  needs no radar id: a setting picks range B (default), range A, or both
+  ranges read into one picture. A radar id in the config still picks one
+  specific radar.
 - Places each spoke on a world-fixed grid with Mayara's own bearing, and
   Signal K heading and position where Mayara does not send them.
 - Masks out sea clutter, ARPA targets and areas shadowed behind strong

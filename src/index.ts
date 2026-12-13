@@ -82,12 +82,19 @@ export = function createPlugin(app: ServerAPI): Plugin {
       }
 
       // ---- radar input ----
+      const clientLog = { debug: (m: string) => app.debug(m), error: (m: string) => app.error(m) }
       const client = new MayaraClient({
         baseUrl: cfg.mayara.url,
         radarId: cfg.mayara.radarId,
-        log: { debug: (m) => app.debug(m), error: (m) => app.error(m) }
+        dualRange: cfg.mayara.dualRange,
+        log: clientLog
       })
-      const live = new LivePipeline({ config: cfg, client, runtime: rt, log: (m) => app.debug(m) })
+      // "both": the other range of a dual-range radar goes into the same grid
+      const secondClient =
+        cfg.mayara.dualRange === 'both' && !cfg.mayara.radarId
+          ? new MayaraClient({ baseUrl: cfg.mayara.url, dualRange: 'both', role: 'second', log: clientLog })
+          : undefined
+      const live = new LivePipeline({ config: cfg, client, secondClient, runtime: rt, log: (m) => app.debug(m) })
       const subs: (() => void)[] = []
       const bundle = (app as Partial<ServerAPI>).streambundle
       if (bundle) {

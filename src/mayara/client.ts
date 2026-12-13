@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import {
-  chooseRadar,
+  chooseRadars,
+  type DualRangeChoice,
   parseCapabilities,
   parseRadarList,
   type Capabilities,
@@ -37,6 +38,10 @@ export interface MayaraClientOptions {
   baseUrl: string
   /** Radar id; empty means use the only radar found. */
   radarId?: string
+  /** Range choice for a dual-range radar when no radar id is set. Default B. */
+  dualRange?: DualRangeChoice
+  /** Read the main radar (default) or the second range of a dual-range radar ("both"). */
+  role?: 'main' | 'second'
   requestTimeoutMs?: number
   fetchImpl?: typeof fetch
   socketFactory?: (url: string) => SocketLike
@@ -64,6 +69,8 @@ export function backoffDelayMs(attempt: number, random: () => number): number {
 export class MayaraClient {
   private readonly baseUrl: string
   private readonly configuredId: string
+  private readonly dualRange: DualRangeChoice
+  private readonly role: 'main' | 'second'
   private readonly timeoutMs: number
   private readonly fetchImpl: typeof fetch
   private readonly socketFactory: (url: string) => SocketLike
@@ -89,6 +96,8 @@ export class MayaraClient {
   constructor(options: MayaraClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '')
     this.configuredId = options.radarId ?? ''
+    this.dualRange = options.dualRange ?? 'B'
+    this.role = options.role ?? 'main'
     this.timeoutMs = options.requestTimeoutMs ?? 5000
     this.fetchImpl = options.fetchImpl ?? fetch
     this.socketFactory =
@@ -146,7 +155,9 @@ export class MayaraClient {
   /** Finds the radar and reads its capabilities. Safe to call repeatedly. */
   async discover(): Promise<{ radar: RadarSummary; capabilities: Capabilities }> {
     const radars = parseRadarList(await this.getJson(API_BASE))
-    const radar = chooseRadar(radars, this.configuredId)
+    const chosen = chooseRadars(radars, this.configuredId, this.dualRange)
+    const radar = this.role === 'second' ? chosen[1] : chosen[0]
+    if (!radar) throw new Error('no second range: the radar is not listed as a dual-range radar')
     const capabilities = parseCapabilities(
       await this.getJson(`${API_BASE}/${encodeURIComponent(radar.id)}/capabilities`)
     )

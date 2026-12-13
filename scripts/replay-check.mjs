@@ -11,6 +11,9 @@
 // this script plays them to the pipeline the way Signal K would on the boat. Without --nmea,
 // the pipeline only gets what Mayara puts on each spoke.
 //
+// --dual-range A|B|both: the plugin's range choice for a dual-range HALO (default: the
+// plugin default, B). Mayara's captures only hold spokes for range A.
+//
 // Exits non-zero if the radar is not found, no spokes arrive, or (with --expect-frames) no
 // frame is published.
 
@@ -97,14 +100,19 @@ async function saveJson(name, urlPath) {
 
 // ---- the pipeline, configured as on the boat except for cadence ----
 const config = resolveConfig({
-  mayara: { url: mayaraUrl, passiveCollection: true },
+  mayara: { url: mayaraUrl, passiveCollection: true, ...(args['dual-range'] ? { dualRange: args['dual-range'] } : {}) },
   http: { transport: 'pluginRoute' },
   landMask: { enabled: false },
   cadence: { preset: 'responsive', frameIntervalSec: 15, windowSec: 10 }
 })
-const client = new MayaraClient({ baseUrl: mayaraUrl, log: { debug: () => undefined, error: (m) => log(`client: ${m}`) } })
+const clientLog = { debug: () => undefined, error: (m) => log(`client: ${m}`) }
+const client = new MayaraClient({ baseUrl: mayaraUrl, dualRange: config.mayara.dualRange, log: clientLog })
+const secondClient =
+  config.mayara.dualRange === 'both' ? new MayaraClient({ baseUrl: mayaraUrl, dualRange: 'both', role: 'second', log: clientLog }) : undefined
+let secondSpokes = 0
+secondClient?.onSpokes((spokes) => (secondSpokes += spokes.length))
 const runtime = new Runtime(config)
-const live = new LivePipeline({ config, client, runtime, log, discoverRetryMs: 2000, targetPollMs: 5000 })
+const live = new LivePipeline({ config, client, secondClient, runtime, log, discoverRetryMs: 2000, targetPollMs: 5000 })
 
 const spokeStats = { messages: 0, spokes: 0, withBearing: 0, withLatLon: 0, withTime: 0, ranges: new Set(), lengths: new Set(), maxByte: 0, angles: new Set(), first: null }
 client.onSpokes((spokes) => {
@@ -160,7 +168,9 @@ const result = {
   mayara: mayaraUrl,
   ranForSeconds: Math.round((Date.now() - started) / 1000),
   radarsFound: radars ? Object.keys(radars).length : 0,
+  dualRange: config.mayara.dualRange,
   radar: client.getRadar() ?? null,
+  secondRange: secondClient ? { radar: secondClient.getRadar() ?? null, spokes: secondSpokes } : null,
   capabilities: caps
     ? { spokesPerRevolution: caps.spokesPerRevolution, maxSpokeLength: caps.maxSpokeLength, maxRangeM: caps.maxRangeM, hasDoppler: caps.hasDoppler, legend: caps.legend }
     : null,
@@ -216,6 +226,7 @@ await runtime.stop()
 const frames = status.frames.produced
 console.log('\n==== replay check ====')
 console.log(`radar:        ${result.radar ? `${result.radar.name} (${result.radar.brand} ${result.radar.model ?? ''})` : 'NOT FOUND'}`)
+console.log(`dual range:   ${config.mayara.dualRange}${result.secondRange ? `; second range ${result.secondRange.radar?.id ?? 'not found'}, ${secondSpokes} spokes` : ''}`)
 console.log(`capabilities: ${caps ? `${caps.spokesPerRevolution} spokes/rev, ${caps.maxSpokeLength} samples, max ${caps.maxRangeM} m, doppler ${caps.hasDoppler}` : '-'}`)
 console.log(`spokes:       ${spokeStats.spokes} in ${spokeStats.messages} messages, ${spokeStats.angles.size} distinct angles`)
 console.log(`  bearing:    ${spokeStats.withBearing}, lat/lon: ${spokeStats.withLatLon}, time: ${spokeStats.withTime}`)

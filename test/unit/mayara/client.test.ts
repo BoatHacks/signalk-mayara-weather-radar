@@ -64,7 +64,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-function setup(opts: { radarId?: string; routes?: Record<string, () => Response> } = {}) {
+function setup(
+  opts: { radarId?: string; dualRange?: 'A' | 'B' | 'both'; role?: 'main' | 'second'; routes?: Record<string, () => Response> } = {}
+) {
   const calls: Array<{ url: string; init?: RequestInit }> = []
   const routes: Record<string, () => Response> = {
     [`${API}`]: () => jsonResponse(radarList),
@@ -85,6 +87,8 @@ function setup(opts: { radarId?: string; routes?: Record<string, () => Response>
   const client = new MayaraClient({
     baseUrl: BASE + '/',
     radarId: opts.radarId,
+    dualRange: opts.dualRange,
+    role: opts.role,
     fetchImpl,
     socketFactory: (url) => {
       const s = new FakeSocket(url)
@@ -125,6 +129,29 @@ describe('discover', () => {
   it('fails clearly for an unknown configured radar', async () => {
     const { client } = setup({ radarId: 'nope' })
     await expect(client.discover()).rejects.toThrow(/not found/)
+  })
+
+  it('reads range B of a dual-range radar by default, and the other range as the second client', async () => {
+    const dual = {
+      radars: {
+        nav1034A: { name: 'Halo', brand: 'Navico', model: 'HALO24', radarIpAddress: '10.56.0.24' },
+        nav1034B: { name: 'HALO24 034 B', brand: 'Navico', model: 'HALO24', radarIpAddress: '10.56.0.24' }
+      }
+    }
+    const routes = {
+      [API]: () => jsonResponse(dual),
+      [`${API}/nav1034A/capabilities`]: () => jsonResponse(capabilities),
+      [`${API}/nav1034B/capabilities`]: () => jsonResponse(capabilities)
+    }
+    expect((await setup({ routes }).client.discover()).radar.id).toBe('nav1034B')
+    expect((await setup({ routes, dualRange: 'A' }).client.discover()).radar.id).toBe('nav1034A')
+    expect((await setup({ routes, dualRange: 'both' }).client.discover()).radar.id).toBe('nav1034B')
+    expect((await setup({ routes, dualRange: 'both', role: 'second' }).client.discover()).radar.id).toBe('nav1034A')
+  })
+
+  it('has no second range for a single radar', async () => {
+    const { client } = setup({ dualRange: 'both', role: 'second' })
+    await expect(client.discover()).rejects.toThrow(/no second range/)
   })
 
   it('fails on an HTTP error', async () => {

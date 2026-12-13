@@ -37,7 +37,7 @@ Each component has one job and talks to its neighbours through small typed inter
 
 ### 2.1 MayaraClient
 
-Discovers the radar (`GET .../radars`), reads capabilities and the legend, opens the spoke WebSocket (`.../radars/{id}/spokes`), and reads controls and ARPA targets. Reconnects with bounded exponential backoff. Reports connection state to the status reporter. Mayara URL and radar id come from config (SPEC 9); auto-discovery when exactly one radar is present.
+Discovers the radar (`GET .../radars`), reads capabilities and the legend, opens the spoke WebSocket (`.../radars/{id}/spokes`), and reads controls and ARPA targets. Reconnects with bounded exponential backoff. Reports connection state to the status reporter. Mayara URL and radar id come from config (SPEC 9); auto-discovery when exactly one radar is present. For a dual-range radar the range setting picks A or B; with both, a second `MayaraClient` (role `second`) reads the other range and `LivePipeline` feeds its spokes into the same accumulator, strongest echo per cell winning.
 
 ### 2.2 SpokeDecoder
 
@@ -202,7 +202,7 @@ mayara-weather-radar/
 
 - Doppler radial velocity as a second product (SPEC 10.2). The product catalogue and tile route already take a product id, so this adds data, not structure.
 - Move the accumulator to a worker thread if CPU requires it (2.4).
-- Multiple radars and dual-range: `MayaraClient` and `Accumulator` are instantiated per radar; the HTTP layer would take a radar id.
+- Multiple separate radars: `MayaraClient` and `Accumulator` are instantiated per radar; the HTTP layer would take a radar id. (Dual-range on one radar already shares one accumulator.)
 - Frame archive and replay for SI's offline playback; the `FrameStore` interface leaves room for a disk-backed implementation.
 - Guards for unattended transmission (zone, max on-time) in the weather controller.
 - Shared-lock protocol if another tool also starts writing radar controls.

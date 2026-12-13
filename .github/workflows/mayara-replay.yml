@@ -87,11 +87,15 @@ jobs:
             return $rc
           }
           mkdir -p replay-out
-          # the demo capture is the one that must work: HALO spokes plus NMEA heading and position
-          run_capture demo-halo-0183 mayara-server/demo/samples/halo_and_0183.pcap \
-            --nmea mayara-server/demo/samples/halo_and_0183.pcap --expect-frames || fail=1
-          run_capture halo20plus mayara-server/testdata/pcap/navico-halo20plus.pcap.gz || true
-          run_capture halo24 mayara-server/testdata/pcap/navico-halo24.pcap.gz || true
+          # The demo capture is the one that must work: HALO spokes plus NMEA heading and position.
+          # Mayara lists each HALO as two ranges, A and B; these captures only hold spokes for A,
+          # so A is chosen explicitly (the plugin default is B). The "both" run checks that a
+          # silent range B does not stop range A from making frames.
+          demo=mayara-server/demo/samples/halo_and_0183.pcap
+          run_capture demo-halo-0183 "$demo" --nmea "$demo" --dual-range A --expect-frames || fail=1
+          run_capture demo-both-ranges "$demo" --nmea "$demo" --dual-range both --expect-frames || fail=1
+          run_capture halo20plus mayara-server/testdata/pcap/navico-halo20plus.pcap.gz --dual-range A || true
+          run_capture halo24 mayara-server/testdata/pcap/navico-halo24.pcap.gz --dual-range A || true
           {
             echo '## Mayara replay'
             echo
