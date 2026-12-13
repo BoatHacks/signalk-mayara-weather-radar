@@ -68,8 +68,10 @@ function readNmea(file) {
       const type = f[0]?.slice(3)
       if (type === 'HDT' && f[1] !== '') headings.push({ t, deg: Number(f[1]) })
       if (type === 'GLL' && f[1] && f[3] && f[6] !== 'V') {
-        const lat = (Number(f[1].slice(0, 2)) + Number(f[1].slice(2)) / 60) * (f[2] === 'S' ? -1 : 1)
-        const lon = (Number(f[3].slice(0, 3)) + Number(f[3].slice(3)) / 60) * (f[4] === 'W' ? -1 : 1)
+        // ddmm.mmmm, split numerically: some talkers drop the leading zeros (516.0582 = 5 deg 16.0582 min)
+        const dm = (v) => Math.floor(Number(v) / 100) + (Number(v) % 100) / 60
+        const lat = dm(f[1]) * (f[2] === 'S' ? -1 : 1)
+        const lon = dm(f[3]) * (f[4] === 'W' ? -1 : 1)
         if (Number.isFinite(lat) && Number.isFinite(lon)) positions.push({ t, lat, lon })
       }
     }
