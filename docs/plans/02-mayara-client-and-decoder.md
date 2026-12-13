@@ -22,16 +22,17 @@ Vendor Mayara's `RadarMessage.proto` and decode with `protobufjs`. Treat the leg
 - [x] `client.ts`: discovery, capabilities, spoke WebSocket (`ws`), reconnect, state events
 - [x] controls and targets reads (in `client.ts`, read-only; writes arrive in plan 06)
 - [x] `scripts/fetch-mayara-fixture.mjs` written, NOT run (downloads a file; run by hand)
-- [ ] Write down what the real capture shows in SPEC 13.1 and 13.2 (needs the real capture and a local mayara-server; deferred to plan 08)
+- [x] Write down what the real capture shows in SPEC 13.1 and 13.2 (done 2026-12-13 from the GitHub Actions replay, see the status notes)
 
 ## Files to Create/Modify
 `src/proto/RadarMessage.proto`, `src/mayara/*.ts`, `scripts/fetch-mayara-fixture.*`, `test/unit/mayara/*.test.ts`, `test/integration/replay.test.ts`, SPEC.md (findings)
 
 ## Open items
-- Whether Mayara fills `bearing`, `lat`, `lon` on a HALO24 and how Doppler classes appear in the legend. Answered by the replay.
+- Whether Mayara fills `bearing`, `lat`, `lon` on a HALO24 and how Doppler classes appear in the legend. Answered by the replay: `bearing` and `time` yes, `lat`/`lon` no (in replay); legend in SPEC 13.1.
+- Whether `lat`/`lon` appear on the boat, where Mayara has a position. Plan 08.
 
 ## Status notes
 
 - Done and unit tested: legend, decoder, capabilities parsing, client (discovery, reconnect, gating, read-only REST).
-- Not done: the integration replay test and the real-capture findings. They need `mayara-server` running with the Mayara HALO24 capture, which was not set up unattended.
+- Integration replay (2026-12-13): no Rust toolchain on the dev PC, so it runs as the manual workflow `.github/workflows/mayara-replay.yml` with `scripts/replay-check.mjs` instead of `test/integration/replay.test.ts`. It builds `mayara-server` v3.17.6 (pinned commit) with `pcap-replay`, replays three captures and runs the plugin's client, decoder and pipeline against them. Third run (49108719185): the demo capture gave 73,024 spokes, 5 frames, tiles and cells. Two bugs found and fixed: dual-range A/B radars (D69) and the script's NMEA position parsing.
 - Built from the Signal K radar API documentation, not from a real HALO24 stream. Details that could differ on real hardware: the exact `controls` and `targets` response shapes (kept untyped on purpose), and whether `bearing`, `lat`, `lon` are filled.

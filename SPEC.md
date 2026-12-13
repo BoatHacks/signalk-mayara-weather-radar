@@ -165,12 +165,14 @@ Known from Mayara's `RadarMessage.proto`: each spoke carries `angle` (spoke inde
 
 **Default:** the legend is authoritative. Classify each byte through the legend into echo intensity versus Doppler classes instead of assuming a fixed bit depth. Do not hardcode HALO24 numbers.
 **Verify:** how Doppler classes appear in the legend and whether they share the spoke stream (they appear to). Use Mayara's `navico-halo24.pcap.gz` capture for this.
+**Found in replay (2026-12-13):** Mayara v3.17.6 replaying its own HALO captures (see 13.7). The HALO24 reports 2048 spokes per revolution, 1024 samples per spoke, Doppler supported. Its legend has 16 echo levels (bytes 0 to 15), byte 16 a type the plugin does not count as echo, byte 17 Doppler approaching and byte 18 Doppler receding, all in the same spoke stream; higher bytes are unused. The demo capture's spokes reach byte 18, so Doppler pixels are really there, but no storm cell in it held any (a harbour scene, no weather). The HALO20+ capture reports the same layout. Mayara lists a dual-range HALO as two radars, ids ending in A and B with the same scanner address; with no radar id configured the plugin uses A.
 
 ### 13.2 Georeferencing and heading latency
 
 **Default:** per spoke, use Mayara's own `bearing`, `lat`, `lon` and `time` when present. This sidesteps clock alignment, and a HALO needs heading anyway for Doppler (Mayara forwards heading, position and speed to the radar). If they are absent, fall back to Signal K heading and position, interpolated at the spoke's `time`. If neither is fresh (default limit 2 s), stop publishing new frames (rule 5).
 Do not re-apply bearing alignment or antenna offsets. Those are radar controls (`BearingAlignment`, `AntennaForward/Starboard`) already applied upstream.
 **Verify:** whether Mayara fills `bearing` and `lat`/`lon` for the HALO24 in our setup.
+**Found in replay (2026-12-13):** every HALO24 and HALO20+ spoke carries `bearing` and `time`, none carries `lat`/`lon`. So the bearing comes from Mayara and the position from Signal K, looked up at the spoke's time. In replay Mayara stamps `time` as received now, and it got no position of its own, so whether `lat`/`lon` appear on the boat (where Mayara has position) is still a plan 08 check. Either way works.
 
 ### 13.3 Radar settings that affect weather
 
@@ -201,7 +203,11 @@ Safeguards: persist the recorded values to disk so a crash or server restart can
 
 **Decided:**
 - **Unit tests:** synthetic spokes generated in test code: a storm cell of known size moving at known speed and heading, plus sea clutter, a ship and land. Expected grids and tile output are exact. Includes georeferencing cases (own-ship moving, turning).
-- **Integration tests:** replay Mayara's `testdata/pcap/navico-halo24.pcap.gz` (Apache-2.0) through a local `mayara-server`. A script downloads it on demand; it is not committed. This checks the real spoke format, legend and Doppler handling.
+- **Integration tests:** replay Mayara's captures (Apache-2.0) through `mayara-server` built with its `pcap-replay` feature, in the manual GitHub workflow `mayara-replay.yml` with `scripts/replay-check.mjs`. Not part of CI; the first, uncached Rust build takes about 8 minutes. Captures, none committed:
+  - `demo/samples/halo_and_0183.pcap`: HALO24 spokes plus NMEA 0183 heading and position, about 6 s near Harlingen (NL). The only one that gives frames; the workflow fails if it does not.
+  - `testdata/pcap/navico-halo20plus.pcap.gz`: spokes, no NMEA, so no position and no frames.
+  - `testdata/pcap/navico-halo24.pcap.gz`: control and status traffic only, no spokes.
+  In replay mode Mayara draws a circle at the end of every spoke. The plugin sees it as a ring of strong echo and reports it as a storm cell: ignore that cell in replay results.
 - **Own recordings:** once the radar is on the boat, record real storms with Mayara's recording API (`/radars/recordings/...`) as private regression data and for tuning masks. Kept outside the public tree or under `fixtures/private/` (git-ignored) until we decide what is shareable.
 No real radar is needed for development.
 

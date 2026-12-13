@@ -2,7 +2,7 @@
 
 Written during the unattended build session that followed the plans. Each entry is a choice I made without asking, why, and how to undo it. Newest plan at the bottom. Review, then delete entries you have accepted or move the important ones into SPEC section 12.
 
-**Current state (2026-12-13):** plans 01 to 07 built, review decisions applied (below), 229 unit tests pass, CI green. The repository is public as `BoatHacks/signalk-mayara-weather-radar` (D63 to D67). Plan 08 (install and tuning on the boat) is not started, and nothing is published to npm.
+**Current state (2026-12-13):** plans 01 to 07 built, review decisions applied (below), 229 unit tests pass, CI green. The repository is public as `BoatHacks/signalk-mayara-weather-radar` (D63 to D67). The plugin has run against Mayara's real HALO captures (D68 to D71). Plan 08 (install and tuning on the boat) is not started, and nothing is published to npm.
 
 ## Review outcome (2026-12-12)
 
@@ -194,3 +194,15 @@ All done at Tobi's request, each push and GitHub change confirmed first.
 **D66. Branch protection on `main`.** Same policy as the other public BoatHacks repositories: required checks `test (20)` and `test (22)` with the branch up to date, no force-push or deletion, review conversations resolved before merge, no required approvals, admins exempt (direct commits and force-pushes by the maintainer still work). If the Node matrix in `test.yml` changes, update the required check names, or contributor PRs will wait forever on a check that never reports.
 
 **D67. GitHub Actions bumped to v7.** `actions/checkout` and `actions/setup-node` moved from v4 to the `@v7` major tags in both workflows. Their breaking changes do not apply here: they need runner 2.327.1 or newer (GitHub-hosted runners have it), and setup-node's automatic npm caching only starts when `package.json` has a `packageManager` field, which it does not. This removed the Node 20 deprecation warning. The test workflow passed on v7; the publish workflow first runs on v7 at the next release.
+
+## Mayara replay (2026-12-13)
+
+Done at Tobi's request ("download them and run the replay", option 1); each push confirmed first.
+
+**D68. Replay in GitHub Actions.** Mayara's release binaries are built without `pcap-replay`, and this PC has no Rust, Docker or WSL, so the replay runs as a manual workflow, `.github/workflows/mayara-replay.yml` (Actions tab, "Run workflow"). It builds `mayara-server` v3.17.6 from a pinned commit, replays three captures one after another, and runs `scripts/replay-check.mjs` against each: the plugin's own client, decoder, pipeline and tile renderer, fed heading and position from the capture's NMEA (Mayara does not pass NMEA from a pcap to its own navigation data). Results go to the run summary and a `mayara-replay` artifact kept 30 days. It never runs on push, so CI and the required checks (D66) are unchanged. To follow a new Mayara release, change `MAYARA_SHA` in the workflow.
+
+**D69. Dual-range HALO: use range A.** Mayara lists a HALO as two radars, `nav1034A` and `nav1034B`, with the same scanner address. The plugin used to refuse to choose and wait for a configured radar id, so it would have sat idle on the boat. Now, when every radar listed shares one address, it takes the one whose id sorts first (A). A configured radar id still wins, and radars with different addresses still need one. Undo: revert `chooseRadar` in `src/mayara/capabilities.ts`.
+
+**D70. What the real stream contains.** Written into SPEC 13.1 and 13.2: 2048 spokes of 1024 samples; legend 0 to 15 echo, 16 not echo, 17 and 18 Doppler; `bearing` and `time` on every spoke, no `lat`/`lon` in replay. Nothing in the plugin had to change for this: the legend-driven decoder and the Signal K position fallback handled it as designed.
+
+**D71. Replay output is not weather.** The demo capture is about 6 s in the Wadden Sea near Harlingen. Its 9 storm cells are the Friesland coast, the Windpark Fryslan turbines and the ring Mayara draws at the end of every spoke in replay mode. The land mask is off in the replay (no chart there) and 6 s is far too short for the stationary mask. So the stitched picture from it (in git-ignored `replay-out/`) shows that real HALO data goes through end to end, but it is not a storm screenshot; I would not use it as one in the README.
