@@ -1,0 +1,235 @@
+// Runs the built plugin pipeline against a mayara-server that is replaying a capture, and
+// writes what it saw to an output folder. Used by the "Mayara replay" workflow; can also be
+// run by hand against any mayara-server:
+//
+//   npm run build
+//   node scripts/replay-check.mjs --mayara http://127.0.0.1:6502 --seconds 90 \
+//     --nmea fixtures/mayara/halo_and_0183.pcap --out replay-out
+//
+// --nmea: a pcap whose NMEA 0183 broadcast (UDP 10110) holds HDT heading and GLL position.
+// mayara-server's --pcap replay does not pass those sentences to its own navigation code, so
+// this script plays them to the pipeline the way Signal K would on the boat. Without --nmea,
+// the pipeline only gets what Mayara puts on each spoke.
+//
+// Exits non-zero if the radar is not found, no spokes arrive, or (with --expect-frames) no
+// frame is published.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import zlib from 'node:zlib'
+
+const require = createRequire(import.meta.url)
+const dist = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'dist')
+const { resolveConfig } = require(path.join(dist, 'config.js'))
+const { MayaraClient } = require(path.join(dist, 'mayara', 'client.js'))
+const { LivePipeline } = require(path.join(dist, 'live.js'))
+const { Runtime } = require(path.join(dist, 'runtime.js'))
+
+// ---- arguments ----
+const args = Object.fromEntries(
+  process.argv.slice(2).reduce((acc, a, i, all) => {
+    if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : 'true'])
+    return acc
+  }, [])
+)
+const mayaraUrl = args.mayara ?? 'http://127.0.0.1:6502'
+const seconds = Number(args.seconds ?? 60)
+const outDir = args.out ?? 'replay-out'
+const expectFrames = args['expect-frames'] === 'true'
+fs.mkdirSync(outDir, { recursive: true })
+const log = (m) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`)
+
+// ---- NMEA from a capture ----
+function readNmea(file) {
+  let b = fs.readFileSync(file)
+  if (b[0] === 0x1f && b[1] === 0x8b) b = zlib.gunzipSync(b)
+  const magic = b.readUInt32LE(0)
+  const le = magic === 0xa1b2c3d4 || magic === 0xa1b23c4d
+  const nano = magic === 0xa1b23c4d || magic === 0x4d3cb2a1
+  const u32 = (o) => (le ? b.readUInt32LE(o) : b.readUInt32BE(o))
+  if (u32(20) !== 1) throw new Error('only Ethernet captures are supported')
+  const headings = []
+  const positions = []
+  let o = 24
+  while (o + 16 <= b.length) {
+    const t = u32(o) + u32(o + 4) / (nano ? 1e9 : 1e6)
+    const incl = u32(o + 8)
+    const p = o + 16
+    o = p + incl
+    let ip = p + 14
+    if (b.readUInt16BE(p + 12) === 0x8100) ip += 4
+    if (b[ip] >> 4 !== 4 || b[ip + 9] !== 17) continue
+    if ((b.readUInt16BE(ip + 6) & 0x3fff) !== 0) continue // fragment
+    const udp = ip + (b[ip] & 15) * 4
+    if (b.readUInt16BE(udp + 2) !== 10110) continue
+    for (const line of b.subarray(udp + 8, p + incl).toString('latin1').split(/\r?\n/)) {
+      const f = line.trim().replace(/\*[0-9A-F]{2}$/i, '').split(',')
+      const type = f[0]?.slice(3)
+      if (type === 'HDT' && f[1] !== '') headings.push({ t, deg: Number(f[1]) })
+      if (type === 'GLL' && f[1] && f[3] && f[6] !== 'V') {
+        const lat = (Number(f[1].slice(0, 2)) + Number(f[1].slice(2)) / 60) * (f[2] === 'S' ? -1 : 1)
+        const lon = (Number(f[3].slice(0, 3)) + Number(f[3].slice(3)) / 60) * (f[4] === 'W' ? -1 : 1)
+        if (Number.isFinite(lat) && Number.isFinite(lon)) positions.push({ t, lat, lon })
+      }
+    }
+  }
+  return { headings: headings.filter((h) => Number.isFinite(h.deg)), positions }
+}
+
+const nav = args.nmea ? readNmea(args.nmea) : undefined
+if (nav) log(`NMEA from capture: ${nav.headings.length} HDT, ${nav.positions.length} GLL`)
+
+// ---- raw REST answers, saved as findings ----
+async function saveJson(name, urlPath) {
+  try {
+    const res = await fetch(mayaraUrl + urlPath, { signal: AbortSignal.timeout(5000) })
+    const text = await res.text()
+    fs.writeFileSync(path.join(outDir, name), text)
+    return res.ok ? JSON.parse(text) : undefined
+  } catch (e) {
+    fs.writeFileSync(path.join(outDir, name), `error: ${e.message}`)
+    return undefined
+  }
+}
+
+// ---- the pipeline, configured as on the boat except for cadence ----
+const config = resolveConfig({
+  mayara: { url: mayaraUrl, passiveCollection: true },
+  http: { transport: 'pluginRoute' },
+  landMask: { enabled: false },
+  cadence: { preset: 'responsive', frameIntervalSec: 15, windowSec: 10 }
+})
+const client = new MayaraClient({ baseUrl: mayaraUrl, log: { debug: () => undefined, error: (m) => log(`client: ${m}`) } })
+const runtime = new Runtime(config)
+const live = new LivePipeline({ config, client, runtime, log, discoverRetryMs: 2000, targetPollMs: 5000 })
+
+const spokeStats = { messages: 0, spokes: 0, withBearing: 0, withLatLon: 0, withTime: 0, ranges: new Set(), lengths: new Set(), maxByte: 0, angles: new Set(), first: null }
+client.onSpokes((spokes) => {
+  spokeStats.messages++
+  for (const s of spokes) {
+    spokeStats.spokes++
+    if (s.bearing !== undefined) spokeStats.withBearing++
+    if (s.lat !== undefined && s.lon !== undefined) spokeStats.withLatLon++
+    if (s.timeMs !== undefined) spokeStats.withTime++
+    spokeStats.ranges.add(s.rangeM)
+    spokeStats.lengths.add(s.data.length)
+    spokeStats.angles.add(s.angle)
+    for (const v of s.data) if (v > spokeStats.maxByte) spokeStats.maxByte = v
+    spokeStats.first ??= { angle: s.angle, bearing: s.bearing, rangeM: s.rangeM, timeMs: s.timeMs, lat: s.lat, lon: s.lon, length: s.data.length }
+  }
+})
+
+const started = Date.now()
+live.start()
+live.setStreaming(true)
+
+// heading and position, played on the capture's own timeline, looped like mayara --repeat
+let navTimer
+if (nav && nav.headings.length > 0 && nav.positions.length > 0) {
+  const t0 = Math.min(nav.headings[0].t, nav.positions[0].t)
+  const span = Math.max(nav.headings.at(-1).t, nav.positions.at(-1).t) - t0 + 0.5
+  const at = (list, t) => list.reduce((best, x) => (x.t - t0 <= t ? x : best), list[0])
+  navTimer = setInterval(() => {
+    const t = ((Date.now() - started) / 1000) % span
+    live.heading((at(nav.headings, t).deg * Math.PI) / 180)
+    const p = at(nav.positions, t)
+    live.position({ latitude: p.lat, longitude: p.lon })
+  }, 100)
+}
+
+await new Promise((r) => setTimeout(r, 3000))
+const radars = await saveJson('mayara-radars.json', '/signalk/v2/api/vessels/self/radars')
+const radarId = client.getRadar()?.id
+if (radarId) {
+  await saveJson('mayara-radar.json', `/signalk/v2/api/vessels/self/radars/${encodeURIComponent(radarId)}`)
+  await saveJson('mayara-controls.json', `/signalk/v2/api/vessels/self/radars/${encodeURIComponent(radarId)}/controls`)
+}
+
+await new Promise((r) => setTimeout(r, Math.max(0, seconds * 1000 - (Date.now() - started))))
+if (navTimer) clearInterval(navTimer)
+
+// ---- results ----
+const status = runtime.status()
+const latestRes = runtime.route('/products/echo/latest', new URLSearchParams())
+const latest = latestRes.status === 200 ? JSON.parse(String(latestRes.body)) : null
+const caps = client.getCapabilities()
+const result = {
+  mayara: mayaraUrl,
+  ranForSeconds: Math.round((Date.now() - started) / 1000),
+  radarsFound: radars ? Object.keys(radars).length : 0,
+  radar: client.getRadar() ?? null,
+  capabilities: caps
+    ? { spokesPerRevolution: caps.spokesPerRevolution, maxSpokeLength: caps.maxSpokeLength, maxRangeM: caps.maxRangeM, hasDoppler: caps.hasDoppler, legend: caps.legend }
+    : null,
+  spokes: {
+    ...spokeStats,
+    ranges: [...spokeStats.ranges].sort((a, b) => a - b),
+    lengths: [...spokeStats.lengths].sort((a, b) => a - b),
+    distinctAngles: spokeStats.angles.size,
+    angles: undefined
+  },
+  rejectedSpokes: client.getRejectTotals(),
+  navigationFromCapture: nav ? { headings: nav.headings.length, positions: nav.positions.length } : null,
+  pipeline: live.stats(),
+  status,
+  latest
+}
+fs.writeFileSync(path.join(outDir, 'result.json'), JSON.stringify(result, null, 2))
+
+// tiles around the vessel, as SI would ask for them
+let tiles = 0
+let cells = null
+if (latest?.observedAt && latest.vessel) {
+  const { lat, lon } = latest.vessel
+  for (const z of [10, 11, 12]) {
+    const n = 2 ** z
+    const cx = Math.floor(((lon + 180) / 360) * n)
+    const r = (lat * Math.PI) / 180
+    const cy = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)
+    const reach = z === 10 ? 1 : z === 11 ? 2 : 3
+    for (let dy = -reach; dy <= reach; dy++)
+      for (let dx = -reach; dx <= reach; dx++) {
+        for (const fmt of ['', '?format=data']) {
+          const q = new URLSearchParams(fmt.slice(1))
+          const res = runtime.route(`/tiles/echo/${latest.observedAt}/${z}/${cx + dx}/${cy + dy}.png`, q)
+          if (res.status === 200) {
+            fs.mkdirSync(path.join(outDir, 'tiles', fmt ? 'data' : 'rgba', String(z)), { recursive: true })
+            fs.writeFileSync(path.join(outDir, 'tiles', fmt ? 'data' : 'rgba', String(z), `${cx + dx}-${cy + dy}.png`), res.body)
+            if (!fmt) tiles++
+          }
+        }
+      }
+  }
+  const c = runtime.route(`/products/echo/cells/${latest.observedAt}`, new URLSearchParams())
+  if (c.status === 200) {
+    fs.writeFileSync(path.join(outDir, 'cells.geojson'), c.body)
+    cells = JSON.parse(String(c.body)).features.length
+  }
+}
+
+live.stop()
+await runtime.stop()
+
+const frames = status.frames.produced
+console.log('\n==== replay check ====')
+console.log(`radar:        ${result.radar ? `${result.radar.name} (${result.radar.brand} ${result.radar.model ?? ''})` : 'NOT FOUND'}`)
+console.log(`capabilities: ${caps ? `${caps.spokesPerRevolution} spokes/rev, ${caps.maxSpokeLength} samples, max ${caps.maxRangeM} m, doppler ${caps.hasDoppler}` : '-'}`)
+console.log(`spokes:       ${spokeStats.spokes} in ${spokeStats.messages} messages, ${spokeStats.angles.size} distinct angles`)
+console.log(`  bearing:    ${spokeStats.withBearing}, lat/lon: ${spokeStats.withLatLon}, time: ${spokeStats.withTime}`)
+console.log(`  ranges m:   ${result.spokes.ranges.join(', ') || '-'}; lengths: ${result.spokes.lengths.join(', ') || '-'}; max byte ${spokeStats.maxByte}`)
+console.log(`rejected:     ${JSON.stringify(result.rejectedSpokes)}`)
+console.log(`frames:       ${frames}; latest ${latest ? new Date(latest.observedAt).toISOString() : '-'}`)
+console.log(`tiles saved:  ${tiles}; cells: ${cells ?? '-'}`)
+console.log(`state:        ${status.state}: ${status.reason}`)
+console.log(`output:       ${path.resolve(outDir)}`)
+
+let fail = ''
+if (!result.radar) fail = 'radar not found'
+else if (spokeStats.spokes === 0) fail = 'no spokes decoded'
+else if (expectFrames && !latest) fail = 'no frame published'
+if (fail) {
+  console.error(`FAIL: ${fail}`)
+  process.exit(1)
+}
+process.exit(0)

@@ -5,3 +5,4 @@ coverage
 fixtures/private/
 .vscode
 fixtures/mayara/
+replay-out/

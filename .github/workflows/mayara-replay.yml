@@ -1,0 +1,109 @@
+name: Mayara replay
+
+# Builds mayara-server with its capture replay feature, replays Mayara's own public radar
+# captures through it, and runs this plugin's pipeline against the replay
+# (scripts/replay-check.mjs). Manual only: it compiles Mayara, which takes several minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds to run the pipeline against each capture
+        default: '90'
+
+permissions:
+  contents: read
+
+env:
+  # mayara-server v3.17.6, pinned by commit
+  MAYARA_REPO: MarineYachtRadar/mayara-server
+  MAYARA_SHA: 3b7601657ed45845dab28037ad435f3666370996
+  CARGO_TERM_COLOR: always
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.MAYARA_REPO }}
+          ref: ${{ env.MAYARA_SHA }}
+          path: mayara-server
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            mayara-server/target
+          key: mayara-${{ env.MAYARA_SHA }}-pcap-replay
+
+      - name: Build mayara-server with pcap-replay
+        working-directory: mayara-server
+        run: cargo build --release --features pcap-replay
+
+      - name: Replay captures
+        env:
+          SECONDS_PER_CAPTURE: ${{ inputs.seconds }}
+        run: |
+          set -u
+          M=mayara-server/target/release/mayara-server
+          fail=0
+          run_capture () {
+            name=$1; file=$2; shift 2
+            out=replay-out/$name
+            mkdir -p "$out"
+            echo "::group::$name"
+            "$M" --pcap "$file" --repeat --brand navico --no-telemetry --no-mdns -p 6502 > "$out/mayara.log" 2>&1 &
+            pid=$!
+            for i in $(seq 1 60); do
+              curl -sf http://127.0.0.1:6502/signalk/v2/api/vessels/self/radars > /dev/null && break
+              sleep 1
+            done
+            node scripts/replay-check.mjs --mayara http://127.0.0.1:6502 --seconds "$SECONDS_PER_CAPTURE" --out "$out" "$@" | tee "$out/summary.txt"
+            rc=${PIPESTATUS[0]}
+            kill $pid 2>/dev/null; wait $pid 2>/dev/null
+            echo "::endgroup::"
+            echo "$name: exit $rc" >> replay-out/exit-codes.txt
+            return $rc
+          }
+          mkdir -p replay-out
+          # the demo capture is the one that must work: HALO spokes plus NMEA heading and position
+          run_capture demo-halo-0183 mayara-server/demo/samples/halo_and_0183.pcap \
+            --nmea mayara-server/demo/samples/halo_and_0183.pcap --expect-frames || fail=1
+          run_capture halo20plus mayara-server/testdata/pcap/navico-halo20plus.pcap.gz || true
+          run_capture halo24 mayara-server/testdata/pcap/navico-halo24.pcap.gz || true
+          {
+            echo '## Mayara replay'
+            echo
+            echo '```'
+            cat replay-out/exit-codes.txt
+            for f in replay-out/*/summary.txt; do echo; echo "--- $f"; sed -n '/==== replay check/,$p' "$f"; done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mayara-replay
+          path: replay-out/
+          retention-days: 30
