@@ -106,7 +106,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 ## 9. Configuration
 
 - Mayara URL and radar id (auto-discover when there is one radar).
-- Dual-range radar (a Navico HALO, which Mayara lists as two radars A and B): range B (default), range A, or both read into one picture. Applies only when no radar id is set. With both, range B is the main radar: the weather mode switch controls it, and range A is used only when it has the same spokes per revolution.
+- Dual-range radar (a Navico HALO, which Mayara lists as two radars A and B): range B (default), range A, or both read into one picture. Applies only when no radar id is set. With B, if range B sends no spokes for 30 s (for example when dual range is not in use), the plugin reads range A until B sends again. With B and with both, range B is the main radar: the weather mode switch controls it, also during the fallback, and range A is used only when it has the same spokes per revolution.
 - Grid resolution and max range to use.
 - Sweeps per frame, frame interval, max frame age.
 - Sea-clutter ring radius (m) and decay.

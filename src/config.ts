@@ -269,7 +269,8 @@ export function configSchema(): object {
             title: 'Dual-range radar: which range to use',
             description:
               'For a radar with two ranges, such as a Navico HALO, which Mayara lists as two radars (A and B). ' +
-              'Both reads the two ranges into one picture; the weather mode switch then controls range B.',
+              'Range B: if B sends nothing for 30 s (dual range not in use), range A is read until B sends again. ' +
+              'Both reads the two ranges into one picture. In every case except range A, the weather mode switch controls range B.',
             enum: ['B', 'A', 'both'],
             enumNames: ['Range B (second)', 'Range A (first)', 'Both ranges'],
             default: d.mayara.dualRange

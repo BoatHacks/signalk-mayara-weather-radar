@@ -89,12 +89,20 @@ export = function createPlugin(app: ServerAPI): Plugin {
         dualRange: cfg.mayara.dualRange,
         log: clientLog
       })
-      // "both": the other range of a dual-range radar goes into the same grid
+      // The other range of a dual-range radar: with "both" it goes into the same grid; with
+      // "B" range A stands by and is read only while range B sends nothing.
       const secondClient =
-        cfg.mayara.dualRange === 'both' && !cfg.mayara.radarId
+        cfg.mayara.dualRange !== 'A' && !cfg.mayara.radarId
           ? new MayaraClient({ baseUrl: cfg.mayara.url, dualRange: 'both', role: 'second', log: clientLog })
           : undefined
-      const live = new LivePipeline({ config: cfg, client, secondClient, runtime: rt, log: (m) => app.debug(m) })
+      const live = new LivePipeline({
+        config: cfg,
+        client,
+        secondClient,
+        secondMode: cfg.mayara.dualRange === 'both' ? 'merge' : 'fallback',
+        runtime: rt,
+        log: (m) => app.debug(m)
+      })
       const subs: (() => void)[] = []
       const bundle = (app as Partial<ServerAPI>).streambundle
       if (bundle) {

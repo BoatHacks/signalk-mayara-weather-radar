@@ -12,7 +12,8 @@
 // the pipeline only gets what Mayara puts on each spoke.
 //
 // --dual-range A|B|both: the plugin's range choice for a dual-range HALO (default: the
-// plugin default, B). Mayara's captures only hold spokes for range A.
+// plugin default, B, which falls back to A while B is silent). Mayara's captures only hold
+// spokes for range A.
 //
 // Exits non-zero if the radar is not found, no spokes arrive, or (with --expect-frames) no
 // frame is published.
@@ -108,11 +109,11 @@ const config = resolveConfig({
 const clientLog = { debug: () => undefined, error: (m) => log(`client: ${m}`) }
 const client = new MayaraClient({ baseUrl: mayaraUrl, dualRange: config.mayara.dualRange, log: clientLog })
 const secondClient =
-  config.mayara.dualRange === 'both' ? new MayaraClient({ baseUrl: mayaraUrl, dualRange: 'both', role: 'second', log: clientLog }) : undefined
+  config.mayara.dualRange !== 'A' ? new MayaraClient({ baseUrl: mayaraUrl, dualRange: 'both', role: 'second', log: clientLog }) : undefined
 let secondSpokes = 0
 secondClient?.onSpokes((spokes) => (secondSpokes += spokes.length))
 const runtime = new Runtime(config)
-const live = new LivePipeline({ config, client, secondClient, runtime, log, discoverRetryMs: 2000, targetPollMs: 5000 })
+const live = new LivePipeline({ config, client, secondClient, secondMode: config.mayara.dualRange === 'both' ? 'merge' : 'fallback', runtime, log, discoverRetryMs: 2000, targetPollMs: 5000 })
 
 const spokeStats = { messages: 0, spokes: 0, withBearing: 0, withLatLon: 0, withTime: 0, ranges: new Set(), lengths: new Set(), maxByte: 0, angles: new Set(), first: null }
 client.onSpokes((spokes) => {

@@ -148,6 +148,73 @@ describe('LivePipeline', () => {
     expect(second.calls.at(-1)).toBe('stopSpokes')
   })
 
+  it('falls back to range A while range B sends nothing, and goes back when B returns', async () => {
+    let now = 0
+    const cfg = resolveConfig({})
+    const main = fakeClient({ id: 'nav1034B' })
+    const second = fakeClient({ id: 'nav1034A' })
+    live = new LivePipeline({
+      config: cfg,
+      client: main as unknown as MayaraClient,
+      secondClient: second as unknown as MayaraClient,
+      secondMode: 'fallback',
+      fallbackAfterMs: 30_000,
+      runtime: new Runtime(cfg, () => now),
+      now: () => now
+    })
+    live.setStreaming(true)
+    live.start()
+    await flush()
+    // range A stands by: found, but its stream stays closed
+    expect(second.calls).toEqual(['discover'])
+    expect(live.stats().secondRange).toMatchObject({ mode: 'fallback', inUse: false })
+    const spokes = sweep([], { lat: 45, lon: 10, headingDeg: 0 }, { spokesPerRevolution: 360, samplesPerSpoke: 256, rangeM: 10_000 })
+    second.emit(spokes)
+    expect(live.stats().accumulator?.spokesIn).toBe(0)
+
+    now = 29_000
+    live.checkFallback()
+    expect(second.calls).toEqual(['discover'])
+
+    now = 31_000
+    live.checkFallback()
+    expect(second.calls.at(-1)).toBe('startSpokes')
+    expect(live.stats().secondRange?.inUse).toBe(true)
+    second.emit(spokes)
+    expect(live.stats().accumulator?.spokesIn).toBe(360)
+
+    // range B comes back: A goes back to standby and is no longer read
+    now = 40_000
+    main.emit(spokes)
+    expect(second.calls.at(-1)).toBe('stopSpokes')
+    expect(live.stats().secondRange?.inUse).toBe(false)
+    second.emit(spokes)
+    expect(live.stats().accumulator?.spokesIn).toBe(720)
+  })
+
+  it('does not fall back while range B is sending', async () => {
+    let now = 0
+    const main = fakeClient({ id: 'nav1034B' })
+    const second = fakeClient({ id: 'nav1034A' })
+    live = new LivePipeline({
+      config: resolveConfig({}),
+      client: main as unknown as MayaraClient,
+      secondClient: second as unknown as MayaraClient,
+      secondMode: 'fallback',
+      fallbackAfterMs: 30_000,
+      runtime: new Runtime(resolveConfig({}), () => now),
+      now: () => now
+    })
+    live.setStreaming(true)
+    live.start()
+    await flush()
+    for (now = 10_000; now <= 120_000; now += 10_000) {
+      main.emit([])
+      live.checkFallback()
+    }
+    expect(second.calls).toEqual(['discover'])
+  })
+
   it('works on the main radar alone when the second range is missing or does not match', async () => {
     for (const second of [fakeClient({ noSecond: true }), fakeClient({ id: 'nav1034A', spokesPerRevolution: 2048 })]) {
       const main = fakeClient({ id: 'nav1034B' })
