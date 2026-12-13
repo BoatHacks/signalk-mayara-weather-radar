@@ -194,7 +194,7 @@ mayara-weather-radar/
 
 ## 8. Deployment
 
-- Installed through the Signal K appstore or `npm install` in the server's data directory, then enabled in the plugin config. Published from GitHub releases with npm OIDC trusted publishing; no token or OTP in CI (see the `npm-oidc-publish` skill). The repo stays private until we decide otherwise, so first publication waits for that decision.
+- Installed through the Signal K appstore or `npm install` in the server's data directory, then enabled in the plugin config. Published from GitHub releases with npm OIDC trusted publishing; no token or OTP in CI (see the `npm-oidc-publish` skill). The repo is public; first npm publication waits until the plugin is proven on the boat (plan 08).
 - Needs a reachable `mayara-server` on the radar's wired network and Signal K heading and position (unless Mayara supplies them per spoke). Target host is the boat's server on tinarasia; Raspberry Pi class CPU is the performance budget (SPEC 13.5).
 - No state outside the plugin's data directory except the mode snapshot, which lives there too.
 

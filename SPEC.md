@@ -214,7 +214,7 @@ No real radar is needed for development.
 - Whether SI's maintainers accept the adapter (draft in `contrib/storm-intelligence/`, draft issue text in `docs/drafts/`; nothing sent). Fall back to a patched copy.
 - How SI should treat cells without severity: it treats them as severe, so every cell within its warning distance warns. The plugin's cell threshold and minimum area (section 9) are the only filter. Needs real weather to judge.
 - Install-time items: circuit switch write mechanism, warm-up default, weather Mode and control values, final notification path and wording (plan 08).
-- Repo visibility and first npm publication: private until it works on the boat; decide after plan 08.
+- Repo visibility and first npm publication: the repo is public; first npm publication waits until it works on the boat (after plan 08).
 - Whether the HALO24 weather performance is good enough through a mast mounted dome in heavy motion (pitch and roll smear). Only real-weather data answers this.
 - Product id `echo` is neutral, but the human-readable title and units in metadata must still say "relative echo intensity" so nobody reads it as rain rate or dBZ.
 - Exact weather-mode control values (13.3).
