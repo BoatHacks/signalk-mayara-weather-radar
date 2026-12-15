@@ -69,33 +69,54 @@ dumpcap -i <interface> -P -f "multicast or udp port 10110 or host 192.168.1.50" 
 
 ### Heading and position
 
-Mayara's replay does not carry the boat's navigation data, so the replay script (`scripts/replay-check.mjs --nmea`) reads it from NMEA 0183 sentences in the capture:
+Mayara's replay does not carry the boat's navigation data, so it has to be recorded next to the capture. Run the recorder in a second terminal on the **same machine** as tcpdump, started just before it and stopped just after it. Both files use that machine's clock, which is how the replay lines them up.
 
-- `HDT`: true heading
-- `GLL`: position
+The recorder is a single file with no dependencies (Node 18 or newer, which every Signal K server has):
 
-sent as UDP on port 10110. If your network already has NMEA 0183 on UDP 10110 (many multiplexers and some chartplotters broadcast it), the filter above records it. Check afterwards with:
+```sh
+curl -fsSLO https://raw.githubusercontent.com/BoatHacks/signalk-mayara-weather-radar/main/scripts/record-navigation.mjs
+node record-navigation.mjs
+```
+
+It reads heading and position from Signal K on `http://localhost:3000` ten times a second and writes them to `nav-<time>.ndjson` until you press Ctrl-C. Options:
+
+| Option | Default | |
+|---|---|---|
+| `--url` | `http://localhost:3000` | Your Signal K server |
+| `--out` | `nav-<UTC time>.ndjson` | Output file; an existing file is never overwritten |
+| `--seconds` | until Ctrl-C | Stop by itself after this many seconds |
+| `--hz` | 10 | Reads a second, 1 to 20 |
+
+Every 10 seconds it prints how many headings and positions it has, and where the heading comes from: `headingTrue`, or `headingMagnetic` plus `magneticVariation` if there is no true heading. If it reports errors with "wants a login", your Signal K server only lets logged-in users read data. Either turn on "Allow Readonly Access" in the Signal K admin under Security for the time of the recording, or pass a token you already have (for example a device token) in the environment, not on the command line:
+
+```sh
+SIGNALK_TOKEN=... node record-navigation.mjs
+```
+
+Send the `.ndjson` file together with the capture.
+
+If your network already broadcasts NMEA 0183 heading (`HDT`) and position (`GLL`) on UDP port 10110, the tcpdump filter above records those too, and the replay can use them directly. Running the recorder as well does no harm. To check:
 
 ```sh
 tcpdump -nn -A -r radar-*.pcap 'udp port 10110' | grep -E 'HDT|GLL' | head
 ```
 
-If your heading and position only exist in Signal K (for example from NMEA 2000), please send the capture anyway and say so. A capture without navigation data is still useful for checking the spoke stream, and we can work out a way to record the navigation data alongside.
+A capture without any navigation data is still useful for checking the spoke stream, so send it anyway and say so.
 
 ### Privacy
 
-A capture contains your boat's position for the whole recording, plus MAC addresses, and anything else multicast on your network (for example device names announced over mDNS). Only send what you are happy to share. If you want the position hidden, say so: we can use a capture privately for testing without ever publishing it.
+A capture and its navigation recording contain your boat's position for the whole time, plus MAC addresses, and anything else multicast on your network (for example device names announced over mDNS). Only send what you are happy to share. If you want the position hidden, say so: we can use a capture privately for testing without ever publishing it.
 
 ### Sending it
 
-1. Compress it afterwards, not during the capture: `gzip radar-*.pcap`
+1. Compress the capture afterwards, not during it: `gzip radar-*.pcap`. The navigation file is small; compress it too if you like.
 2. Open an issue in this repository titled "Radar capture: ..." with:
    - radar model and firmware, and the display or MFD if any;
    - range, mode (Harbour, Offshore, Weather and so on) and gain settings;
    - for a dual-range HALO: what each range was doing;
    - Doppler on or off;
    - the weather, and where the cells were (bearing and distance) if you noticed;
-   - whether heading and position are in the capture;
+   - whether heading and position are in a navigation recording, in the capture as NMEA, or missing;
    - **whether we may publish the file** (for example as test data under this repository's Apache-2.0 licence) or only use it privately.
 3. GitHub accepts attachments up to 25 MB. For anything bigger, put a download link in the issue instead (any file sharing service).
 

@@ -91,8 +91,12 @@ jobs:
           # Mayara lists each HALO as two ranges, A and B; these captures only hold spokes for A,
           # so A is chosen explicitly. The default run (B) checks the fallback to A while B is
           # silent, and the "both" run that a silent B does not stop A from making frames.
+          # The first run also saves the NMEA as a navigation recording, and the "nav-file" run
+          # replays with that recording instead, as for a contributed capture with a
+          # scripts/record-navigation.mjs file next to it.
           demo=mayara-server/demo/samples/halo_and_0183.pcap
-          run_capture demo-halo-0183 "$demo" --nmea "$demo" --dual-range A --expect-frames || fail=1
+          run_capture demo-halo-0183 "$demo" --nmea "$demo" --save-nav replay-out/demo-nav.ndjson --dual-range A --expect-frames || fail=1
+          run_capture demo-nav-file "$demo" --pcap "$demo" --nav replay-out/demo-nav.ndjson --dual-range A --expect-frames || fail=1
           run_capture demo-default-range-b "$demo" --nmea "$demo" --expect-frames || fail=1
           run_capture demo-both-ranges "$demo" --nmea "$demo" --dual-range both --expect-frames || fail=1
           run_capture halo20plus mayara-server/testdata/pcap/navico-halo20plus.pcap.gz --dual-range A || true
