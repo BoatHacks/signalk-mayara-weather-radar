@@ -210,7 +210,7 @@ mkdir -p -- "$TO" && [[ -w "$TO" ]] || die "cannot write to $TO"
 # ---- the radar, as Mayara sees it ----
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 # next to the bundle, not in /tmp: /tmp is often in RAM on a Pi, and captures are big
-work=$(mktemp -d "$TO/.mayara-capture.XXXXXX")
+work=$(mktemp -d "$(cd "$TO" && pwd)/.mayara-capture.XXXXXX")
 bundle_name="mayara-capture-$stamp"
 bundle="$work/$bundle_name"
 mkdir -p "$bundle"
@@ -287,9 +287,9 @@ node "$recorder" --url "$SIGNALK" --out "$bundle/nav.ndjson" --hz 10 < /dev/null
 nav_pid=$!
 sleep 1
 # Background jobs of a script ignore Ctrl-C, so both are stopped with SIGTERM below. tcpdump
-# runs under sudo; it writes its own pid so it can be signalled directly, not through sudo.
-sudo -n sh -c 'echo $ > "$1"; shift; exec tcpdump "$@"' sh "$work/tcpdump.pid" \
-    -Z root -i "$IFACE" -nn -s 0 -w "$bundle/radar.pcap" "$filter" < /dev/null > /dev/null 2> "$work/tcpdump.log" &
+# runs under sudo and is signalled directly, found by its output file (unique to this run),
+# because a signal to sudo itself does not always reach it.
+sudo -n tcpdump -Z root -i "$IFACE" -nn -s 0 -w "$bundle/radar.pcap" "$filter" < /dev/null > /dev/null 2> "$work/tcpdump.log" &
 dump_pid=$!
 
 started=$(date +%s)
@@ -317,13 +317,11 @@ wait_for() {
     return 1
 }
 info "stopping"
-tcpdump_pid=$(cat "$work/tcpdump.pid" 2>/dev/null || true)
-if [[ -n "$tcpdump_pid" ]]; then sudo -n kill -TERM "$tcpdump_pid" 2>/dev/null || true; fi
+sudo -n pkill -TERM -f -- "-w $bundle/radar.pcap" 2>/dev/null || true
 if ! wait_for "$dump_pid" 10; then
     warn "tcpdump did not stop, killing it"
-    if [[ -n "$tcpdump_pid" ]]; then sudo -n kill -KILL "$tcpdump_pid" 2>/dev/null || true; fi
-    sudo -n kill -KILL "$dump_pid" 2>/dev/null || true
-    wait_for "$dump_pid" 5 || warn "tcpdump still running (pid ${tcpdump_pid:-?})"
+    sudo -n pkill -KILL -f -- "-w $bundle/radar.pcap" 2>/dev/null || true
+    wait_for "$dump_pid" 5 || die "tcpdump does not stop; stop it with: sudo pkill -f '$bundle/radar.pcap'"
 fi
 sleep 1
 kill -TERM "$nav_pid" 2>/dev/null || true
