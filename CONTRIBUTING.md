@@ -19,6 +19,39 @@ In order of value:
 
 The capture needs the boat's **heading and position** for the same time span, or the plugin cannot place the echoes on a map. See [Heading and position](#heading-and-position).
 
+### The easy way: capture-radar.sh
+
+On the machine `mayara-server` runs on (usually the Signal K Raspberry Pi), with Mayara showing your radar:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/BoatHacks/signalk-mayara-weather-radar/main/scripts/capture-radar.sh
+bash capture-radar.sh
+```
+
+It does everything below in one go:
+
+1. asks Mayara for the radar, its address and its settings, and finds the network interface that leads to it;
+2. records the radar traffic with tcpdump (it asks for your sudo password for that) and, at the same time, heading and position from Signal K;
+3. stops after 10 minutes, or earlier with Ctrl-C, and packs everything into `mayara-capture-<time>.tar.gz` in the current directory;
+4. offers to upload the bundle to filebin.net, and to open a GitHub issue with the link and a short questionnaire filled in.
+
+It needs `tcpdump` (`sudo apt install tcpdump`), `curl` and Node 18 or newer. Options:
+
+| Option | Default | |
+|---|---|---|
+| `--minutes N` | 10 | Stop after N minutes |
+| `--mayara URL` | `http://localhost:6502` | Your mayara-server |
+| `--signalk URL` | `http://localhost:3000` | Your Signal K server |
+| `--iface NAME` | the route to the radar | Interface facing the radar |
+| `--to DIR` | current directory | Where the bundle goes; needs room for the capture twice over |
+| `--no-upload` | | Do not offer the filebin.net upload |
+
+**About the upload:** filebin.net is public, so anyone with the link can download the bundle, including your boat's track for the time of the recording. Files there are deleted after about 6 days. The bundle is large (tens to hundreds of MB), which matters on LTE or satellite. Answer "n" to keep it to yourself and share it some other way.
+
+If Signal K only lets logged-in users read data, see [Heading and position](#heading-and-position).
+
+The rest of this section is the same thing by hand, for other systems or if the script does not fit your setup.
+
 ### Before you start
 
 - `mayara-server` should be running and showing your radar. Capture on the machine it runs on (usually the Signal K Raspberry Pi), on the network interface that faces the radar. Because Mayara has joined the radar's multicast groups, the switch delivers the spokes to that machine even if IGMP snooping is on.
@@ -108,6 +141,8 @@ A capture without any navigation data is still useful for checking the spoke str
 A capture and its navigation recording contain your boat's position for the whole time, plus MAC addresses, and anything else multicast on your network (for example device names announced over mDNS). Only send what you are happy to share. If you want the position hidden, say so: we can use a capture privately for testing without ever publishing it.
 
 ### Sending it
+
+`capture-radar.sh` does this for you. By hand:
 
 1. Compress the capture afterwards, not during it: `gzip radar-*.pcap`. The navigation file is small; compress it too if you like.
 2. Open an issue in this repository titled "Radar capture: ..." with:

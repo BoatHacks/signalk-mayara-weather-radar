@@ -111,6 +111,69 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit $fail
 
+      # Round trip for contributors' captures: scripts/capture-radar.sh records radar traffic
+      # (here the demo capture, put on the loopback interface by tcpreplay) and navigation
+      # (here a stand-in Signal K), and the bundle it makes must replay into frames.
+      - name: Capture script round trip
+        if: always()
+        run: |
+          set -u
+          M=mayara-server/target/release/mayara-server
+          demo=mayara-server/demo/samples/halo_and_0183.pcap
+          out=replay-out/capture-script
+          mkdir -p "$out"
+          sudo apt-get install -y -qq tcpdump tcpreplay > /dev/null
+          wait_radar () {
+            for i in $(seq 120); do
+              curl -fsS http://127.0.0.1:6502/signalk/v2/api/vessels/self/radars 2>/dev/null | grep -q '"brand"' && return 0
+              sleep 1
+            done
+            return 1
+          }
+
+          # Mayara so the script finds the radar, a stand-in Signal K, and the demo traffic on lo
+          "$M" --pcap "$demo" --repeat --brand navico --no-telemetry --no-mdns -p 6502 > "$out/mayara-1.log" 2>&1 &
+          m1=$!
+          node -e '
+            const nav = { headingTrue: { value: 0.5, timestamp: "" }, position: { value: { latitude: 53.1803, longitude: 5.2677 }, timestamp: "" } }
+            require("http").createServer((req, res) => {
+              const ts = new Date().toISOString()
+              nav.headingTrue.timestamp = ts; nav.position.timestamp = ts
+              res.setHeader("content-type", "application/json"); res.end(JSON.stringify(nav))
+            }).listen(3000)' &
+          sk=$!
+          wait_radar || { echo "mayara did not find the radar"; exit 1; }
+          sudo tcpreplay -q -i lo --loop=0 "$demo" > "$out/tcpreplay.log" 2>&1 &
+          tr=$!
+
+          bash scripts/capture-radar.sh --minutes 1 --iface lo --to "$out" --no-upload < /dev/null | tee "$out/capture.txt"
+          sudo kill "$tr" 2>/dev/null || true
+          kill "$m1" "$sk" 2>/dev/null || true
+          wait "$m1" 2>/dev/null || true
+
+          bundle=$(ls "$out"/mayara-capture-*.tar.gz)
+          tar -C "$out" -xzf "$bundle"
+          dir="${bundle%.tar.gz}"
+          cat "$dir/info.txt" | head -12
+
+          # the bundle, replayed like a contributed capture
+          "$M" --pcap "$dir/radar.pcap" --repeat --brand navico --no-telemetry --no-mdns -p 6502 > "$out/mayara-2.log" 2>&1 &
+          m2=$!
+          wait_radar || { echo "mayara did not find the radar in the bundle"; exit 1; }
+          rc=0
+          node scripts/replay-check.mjs --mayara http://127.0.0.1:6502 --seconds 90 --out "$out/replay" \
+            --pcap "$dir/radar.pcap" --nav "$dir/nav.ndjson" --dual-range A --expect-frames | tee "$out/replay-summary.txt" || rc=$?
+          kill "$m2" 2>/dev/null || true
+          rm -f "$dir/radar.pcap" "$bundle"
+          {
+            echo '## Capture script round trip'
+            echo '```'
+            head -12 "$dir/info.txt"
+            sed -n '/==== replay check/,$p' "$out/replay-summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
