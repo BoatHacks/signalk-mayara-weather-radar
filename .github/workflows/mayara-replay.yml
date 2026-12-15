@@ -116,6 +116,7 @@ jobs:
       # (here a stand-in Signal K), and the bundle it makes must replay into frames.
       - name: Capture script round trip
         if: always()
+        timeout-minutes: 12
         run: |
           set -u
           M=mayara-server/target/release/mayara-server
@@ -146,7 +147,16 @@ jobs:
           sudo tcpreplay -q -i lo --loop=0 "$demo" > "$out/tcpreplay.log" 2>&1 &
           tr=$!
 
-          bash scripts/capture-radar.sh --minutes 1 --iface lo --to "$out" --no-upload < /dev/null | tee "$out/capture.txt"
+          # to a file, not a pipe: a leftover child holding the pipe open must not hang the step
+          rc=0
+          timeout -k 10 240 bash scripts/capture-radar.sh --minutes 1 --iface lo --to "$out" --no-upload \
+            < /dev/null > "$out/capture.txt" 2>&1 || rc=$?
+          cat "$out/capture.txt"
+          if [[ $rc -ne 0 ]]; then
+            echo "capture-radar.sh exited $rc"
+            ps -ef --forest > "$out/ps.txt"; grep -E 'tcpdump|node|sudo|tcpreplay' "$out/ps.txt" || true
+            exit 1
+          fi
           sudo kill "$tr" 2>/dev/null || true
           kill "$m1" "$sk" 2>/dev/null || true
           wait "$m1" 2>/dev/null || true
@@ -160,9 +170,9 @@ jobs:
           "$M" --pcap "$dir/radar.pcap" --repeat --brand navico --no-telemetry --no-mdns -p 6502 > "$out/mayara-2.log" 2>&1 &
           m2=$!
           wait_radar || { echo "mayara did not find the radar in the bundle"; exit 1; }
-          rc=0
-          node scripts/replay-check.mjs --mayara http://127.0.0.1:6502 --seconds 90 --out "$out/replay" \
-            --pcap "$dir/radar.pcap" --nav "$dir/nav.ndjson" --dual-range A --expect-frames | tee "$out/replay-summary.txt" || rc=$?
+          timeout -k 10 180 node scripts/replay-check.mjs --mayara http://127.0.0.1:6502 --seconds 90 --out "$out/replay" \
+            --pcap "$dir/radar.pcap" --nav "$dir/nav.ndjson" --dual-range A --expect-frames > "$out/replay-summary.txt" 2>&1 || rc=$?
+          cat "$out/replay-summary.txt"
           kill "$m2" 2>/dev/null || true
           rm -f "$dir/radar.pcap" "$bundle"
           {

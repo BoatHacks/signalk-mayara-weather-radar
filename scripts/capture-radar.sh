@@ -283,13 +283,13 @@ on_int() { stopping=1; }
 trap on_int INT TERM
 
 # the recorder first, so heading and position are there from the first radar packet
-node "$recorder" --url "$SIGNALK" --out "$bundle/nav.ndjson" --hz 10 > "$work/nav.log" 2>&1 &
+node "$recorder" --url "$SIGNALK" --out "$bundle/nav.ndjson" --hz 10 < /dev/null > "$work/nav.log" 2>&1 &
 nav_pid=$!
 sleep 1
 # Background jobs of a script ignore Ctrl-C, so both are stopped with SIGTERM below. tcpdump
 # runs under sudo; it writes its own pid so it can be signalled directly, not through sudo.
 sudo -n sh -c 'echo $ > "$1"; shift; exec tcpdump "$@"' sh "$work/tcpdump.pid" \
-    -Z root -i "$IFACE" -nn -s 0 -w "$bundle/radar.pcap" "$filter" < /dev/null 2> "$work/tcpdump.log" &
+    -Z root -i "$IFACE" -nn -s 0 -w "$bundle/radar.pcap" "$filter" < /dev/null > /dev/null 2> "$work/tcpdump.log" &
 dump_pid=$!
 
 started=$(date +%s)
@@ -307,11 +307,30 @@ echo
 trap - INT TERM
 
 # tcpdump first, then the recorder, so the navigation covers the whole capture
-if [[ -s "$work/tcpdump.pid" ]]; then sudo -n kill -TERM "$(cat "$work/tcpdump.pid")" 2>/dev/null || true; fi
-wait "$dump_pid" 2>/dev/null || true
+# waits up to $2 seconds for background job $1 to end; true if it did
+wait_for() {
+    local i
+    for ((i = 0; i < $2 * 5; i++)); do
+        kill -0 "$1" 2>/dev/null || { wait "$1" 2>/dev/null || true; return 0; }
+        sleep 0.2
+    done
+    return 1
+}
+info "stopping"
+tcpdump_pid=$(cat "$work/tcpdump.pid" 2>/dev/null || true)
+if [[ -n "$tcpdump_pid" ]]; then sudo -n kill -TERM "$tcpdump_pid" 2>/dev/null || true; fi
+if ! wait_for "$dump_pid" 10; then
+    warn "tcpdump did not stop, killing it"
+    if [[ -n "$tcpdump_pid" ]]; then sudo -n kill -KILL "$tcpdump_pid" 2>/dev/null || true; fi
+    sudo -n kill -KILL "$dump_pid" 2>/dev/null || true
+    wait_for "$dump_pid" 5 || warn "tcpdump still running (pid ${tcpdump_pid:-?})"
+fi
 sleep 1
 kill -TERM "$nav_pid" 2>/dev/null || true
-wait "$nav_pid" 2>/dev/null || true
+if ! wait_for "$nav_pid" 10; then
+    warn "the navigation recorder did not stop, killing it"
+    kill -KILL "$nav_pid" 2>/dev/null || true
+fi
 duration=$(( $(date +%s) - started ))
 sudo chown "$(id -u):$(id -g)" "$bundle/radar.pcap" 2>/dev/null || true
 
