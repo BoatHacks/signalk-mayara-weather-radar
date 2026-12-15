@@ -43,6 +43,7 @@ It needs Linux, `tcpdump` (`sudo apt install tcpdump`), `curl` and Node 18 or ne
 | `--iface NAME` | the route to the radar | Interface facing the radar |
 | `--to DIR` | current directory | Where the bundle goes |
 | `--no-upload` | | Do not offer the filebin.net upload |
+| `--upload FILE` | | Only share a bundle made earlier: upload it and open the issue |
 
 **Disk space:** a transmitting HALO sends roughly 1 to 2 MB a second per range, so 10 minutes can be over a GB before compression, and the script needs room for the capture and the bundle at once. It warns before it starts if space looks short.
 
@@ -53,6 +54,12 @@ SIGNALK_TOKEN=... bash capture-radar.sh
 ```
 
 **The upload:** filebin.net is public, so anyone with the link can download the bundle, including your boat's track for the time of the recording. Files there are deleted after about 6 days. The bundle is tens to hundreds of MB, which matters on LTE or satellite. Answer "n" to keep it to yourself and share it some other way; the issue then asks you to link it.
+
+filebin.net is a free service and is sometimes overloaded or down. The script checks it first, gives up on an upload that stalls, and offers to try again. If it still fails, the bundle stays where it is and nothing is lost: upload it later, from the same machine or any other Linux machine, without recording again:
+
+```sh
+bash capture-radar.sh --upload mayara-capture-<time>.tar.gz
+```
 
 ### During the recording
 
