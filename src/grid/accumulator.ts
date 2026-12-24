@@ -17,8 +17,10 @@ export interface AccumulatorOptions {
   windowMs: number
   /** Time between frames. */
   intervalMs: number
-  /** Maximum age of a heading or position fix. */
-  maxFixAgeMs: number
+  /** Maximum age of a Signal K heading. */
+  maxHeadingAgeMs: number
+  /** Maximum age of a Signal K position. */
+  maxPositionAgeMs: number
   spokesPerRevolution: number
   /** Re-centre when the vessel is this many cells from the centre. Default 8. */
   recenterCells?: number
@@ -96,7 +98,8 @@ export class Accumulator {
       spokesPerRevolution: this.opts.spokesPerRevolution,
       positions: this.positions,
       headings: this.headings,
-      maxAgeMs: this.opts.maxFixAgeMs
+      maxHeadingAgeMs: this.opts.maxHeadingAgeMs,
+      maxPositionAgeMs: this.opts.maxPositionAgeMs
     }
   }
 

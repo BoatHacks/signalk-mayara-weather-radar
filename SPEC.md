@@ -170,12 +170,12 @@ Known from Mayara's `RadarMessage.proto`: each spoke carries `angle` (spoke inde
 
 ### 13.2 Georeferencing and heading latency
 
-**Default:** per spoke, use Mayara's own `bearing`, `lat`, `lon` and `time` when present. This sidesteps clock alignment, and a HALO needs heading anyway for Doppler (Mayara forwards heading, position and speed to the radar). If they are absent, fall back to Signal K heading and position, interpolated at the spoke's `time`. If neither is fresh (default limit 2 s), stop publishing new frames (rule 5).
+**Default:** per spoke, use Mayara's own `bearing`, `lat`, `lon` and `time` when present. This sidesteps clock alignment, and a HALO needs heading anyway for Doppler (Mayara forwards heading, position and speed to the radar). If they are absent, fall back to Signal K heading and position, interpolated at the spoke's `time`. If neither is fresh (default limit 2 s for heading, 15 s for position), stop publishing new frames (rule 5).
 Do not re-apply bearing alignment or antenna offsets. Those are radar controls (`BearingAlignment`, `AntennaForward/Starboard`) already applied upstream.
 **Verify:** whether Mayara fills `bearing` and `lat`/`lon` for the HALO24 in our setup.
 **Found in replay (2026-12-13):** every HALO24 and HALO20+ spoke carries `bearing` and `time`, none carries `lat`/`lon`. So the bearing comes from Mayara and the position from Signal K, looked up at the spoke's time. In replay Mayara stamps `time` as received now, and it got no position of its own, so whether `lat`/`lon` appear on the boat (where Mayara has position) is still a plan 08 check. Either way works.
 
-**Found on the boat's server with Mayara's emulator (2026-12-24):** signalk-delta-squelch-plugin repeats an unchanged value only every 10 s, so at the berth `headingTrue` arrived every 10 to 15 s and position had gaps of 5.4 s. That exceeds the 2 s limit whenever Signal K has to supply them, although the values are right. Open: raise the default, or treat an unchanged value as fresh for longer. Until then, set `maxFixAgeSec` to 15 on such a server.
+**Found on the boat's server with Mayara's emulator (2026-12-24):** signalk-delta-squelch-plugin repeats an unchanged value only every 10 s, so at the berth `headingTrue` arrived every 10 to 15 s and position had gaps of 5.4 s. That exceeded the single 2 s limit used until then, although the values were right. **Decided (2026-12-24):** separate limits, 15 s for position (`maxPositionAgeSec`; at 20 kn about 150 m, under two cells) and 2 s for heading (`maxHeadingAgeSec`), because an old heading turns the whole picture and Mayara sends the bearing itself.
 
 ### 13.3 Radar settings that affect weather
 

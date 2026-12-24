@@ -72,12 +72,13 @@ describe('resolveConfig', () => {
   it('clamps numbers to sane limits and rejects NaN', () => {
     const c = resolveConfig({
       grid: { maxRangeNm: 5000, size: 3 },
-      georeference: { maxFixAgeSec: Number.NaN },
+      georeference: { maxHeadingAgeSec: Number.NaN, maxPositionAgeSec: 500 },
       http: { port: 80 }
     })
     expect(c.grid.maxRangeNm).toBe(96)
     expect(c.grid.size).toBe(128)
-    expect(c.georeference.maxFixAgeSec).toBe(DEFAULT_CONFIG.georeference.maxFixAgeSec)
+    expect(c.georeference.maxHeadingAgeSec).toBe(DEFAULT_CONFIG.georeference.maxHeadingAgeSec)
+    expect(c.georeference.maxPositionAgeSec).toBe(60)
     expect(c.http.port).toBe(1024)
   })
 })

@@ -45,7 +45,7 @@ Decodes `RadarMessage` protobuf frames into `Spoke` objects (`angle`, `bearing?`
 
 ### 2.3 Georeferencer
 
-Places each spoke sample on the map. Uses the spoke's own `bearing`, `lat`, `lon`, `time` when present; otherwise interpolates Signal K heading and position at the spoke's time (SPEC 13.2). Does not re-apply bearing alignment or antenna offsets. Refuses spokes when neither source is fresh (default 2 s). Pure geometry on top of `geo/projection`.
+Places each spoke sample on the map. Uses the spoke's own `bearing`, `lat`, `lon`, `time` when present; otherwise interpolates Signal K heading and position at the spoke's time (SPEC 13.2). Does not re-apply bearing alignment or antenna offsets. Refuses spokes when neither source is fresh (default 2 s for heading, 15 s for position). Pure geometry on top of `geo/projection`.
 
 ### 2.4 WorldGrid and Accumulator
 

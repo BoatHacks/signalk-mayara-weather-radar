@@ -28,7 +28,8 @@ export interface GeoContext {
   positions: FixTracker<Position>
   /** True heading in degrees. */
   headings: FixTracker<number>
-  maxAgeMs: number
+  maxHeadingAgeMs: number
+  maxPositionAgeMs: number
 }
 
 /**
@@ -46,7 +47,7 @@ export function georeferenceSpoke(spoke: Spoke, timeMs: number, ctx: GeoContext)
     lat = spoke.lat
     lon = spoke.lon
   } else {
-    const p = ctx.positions.at(timeMs, ctx.maxAgeMs)
+    const p = ctx.positions.at(timeMs, ctx.maxPositionAgeMs)
     if (!p) return 'noPosition'
     lat = p.lat
     lon = p.lon
@@ -56,7 +57,7 @@ export function georeferenceSpoke(spoke: Spoke, timeMs: number, ctx: GeoContext)
   if (spoke.bearing !== undefined) {
     bearingRad = (spoke.bearing * 2 * Math.PI) / spr
   } else {
-    const heading = ctx.headings.at(timeMs, ctx.maxAgeMs)
+    const heading = ctx.headings.at(timeMs, ctx.maxHeadingAgeMs)
     if (heading === undefined) return 'noHeading'
     bearingRad = toRad(heading) + (spoke.angle * 2 * Math.PI) / spr
   }

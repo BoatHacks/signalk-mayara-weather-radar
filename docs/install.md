@@ -48,9 +48,9 @@ To try everything without a radar, use the emulator:
 | mayara-server URL | `http://127.0.0.1:6502` | |
 | Collect radar data even when the weather switch is off | off | While it is on, Mayara keeps the radar transmitting. |
 | Enable weather mode switch | off | While it is off, the plugin never writes to the radar. |
-| Maximum age of heading/position | 2 s, or 15 s | See below. |
+| Maximum age of position / heading | 15 s / 2 s (defaults) | See below. |
 
-**Slow position updates.** Some servers repeat an unchanged value only now and then; signalk-delta-squelch-plugin does so every 10 s by default. On the rehearsal server, position had gaps of 5.4 s at the berth. If Mayara puts no position on its spokes, the plugin then drops spokes with the 2 s default. `noPosition` or `noHeading` going up in the status shows this. Raise the limit to 15 s, or let the squelch plugin pass `navigation.position` more often.
+**Slow updates.** Some servers repeat an unchanged value only now and then; signalk-delta-squelch-plugin does so every 10 s by default. On the rehearsal server, position had gaps of 5.4 s at the berth. The default of 15 s for position allows for that. If Mayara puts no position or bearing on its spokes and Signal K's values are older than the limits, the plugin drops those spokes, and `noPosition` or `noHeading` in the status goes up. For position, raise the limit. For heading, make Signal K send `navigation.headingTrue` more often instead, because an old heading turns the whole picture.
 
 ## 5. Check
 

@@ -23,7 +23,7 @@ Checklist for [plan 08](plans/08-install-and-tuning.md). Install first, see [ins
 - [ ] On the plotter, set the radar to transmit at the longest useful range.
 - [ ] Enable the plugin, with "Collect radar data even when the weather switch is off" **on**.
 - [ ] After two minutes, `/status` says `ok`, and `spokesUsed` goes up.
-- [ ] `noPosition` and `noHeading` stay at 0. If not, Mayara sends no position on the spokes: raise the maximum age to 15 s and write it down.
+- [ ] `noPosition` and `noHeading` stay at 0. If not, Signal K supplies position or heading too rarely: see install.md, and write it down.
 - [ ] `secondRange` shows whether B sends data or the plugin fell back to A.
 - [ ] The tiles line up with the coast on the chart. A constant rotation points to bearing alignment, a changing one to heading.
 - [ ] Land is masked, ships are masked, the ring around the boat is not too large.

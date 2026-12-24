@@ -54,8 +54,17 @@ export interface PluginConfig {
     keepSec: number
   }
   georeference: {
-    /** Maximum age of a heading or position fix before frames stop, seconds. */
-    maxFixAgeSec: number
+    /**
+     * Maximum age of a Signal K heading, seconds. Short: an old heading turns the picture.
+     * Only used when Mayara sends no bearing.
+     */
+    maxHeadingAgeSec: number
+    /**
+     * Maximum age of a Signal K position, seconds. Longer: servers may repeat an unchanged
+     * position only every 10 s, and the boat moves about two cells at most in this time.
+     * Only used when Mayara sends no position.
+     */
+    maxPositionAgeSec: number
   }
   masks: {
     seaClutter: boolean
@@ -107,7 +116,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
   mayara: { url: 'http://localhost:6502', radarId: '', dualRange: 'B', passiveCollection: false },
   grid: { maxRangeNm: 24, size: 1024 },
   cadence: { preset: 'balanced', frameIntervalSec: null, windowSec: null, keepSec: 7200 },
-  georeference: { maxFixAgeSec: 2 },
+  georeference: { maxHeadingAgeSec: 2, maxPositionAgeSec: 15 },
   masks: {
     seaClutter: true,
     seaClutterRadiusM: 400,
@@ -213,7 +222,8 @@ export function resolveConfig(raw: unknown): PluginConfig {
       keepSec: pickNumber(cadence.keepSec, d.cadence.keepSec, 300, 86400)
     },
     georeference: {
-      maxFixAgeSec: pickNumber(geo.maxFixAgeSec, d.georeference.maxFixAgeSec, 0.2, 60)
+      maxHeadingAgeSec: pickNumber(geo.maxHeadingAgeSec, d.georeference.maxHeadingAgeSec, 0.2, 60),
+      maxPositionAgeSec: pickNumber(geo.maxPositionAgeSec, d.georeference.maxPositionAgeSec, 0.2, 60)
     },
     masks: {
       seaClutter: pickBool(masks.seaClutter, d.masks.seaClutter),
@@ -314,10 +324,17 @@ export function configSchema(): object {
         type: 'object',
         title: 'Georeferencing',
         properties: {
-          maxFixAgeSec: {
+          maxHeadingAgeSec: {
             type: 'number',
-            title: 'Maximum age of heading/position (s)',
-            default: d.georeference.maxFixAgeSec
+            title: 'Maximum age of heading (s)',
+            description: 'Used only when Mayara sends no bearing. Keep this short: an old heading turns the whole picture.',
+            default: d.georeference.maxHeadingAgeSec
+          },
+          maxPositionAgeSec: {
+            type: 'number',
+            title: 'Maximum age of position (s)',
+            description: 'Used only when Mayara sends no position. Some servers repeat an unchanged position only every 10 s.',
+            default: d.georeference.maxPositionAgeSec
           }
         }
       },

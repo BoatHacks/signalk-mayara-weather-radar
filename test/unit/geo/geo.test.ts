@@ -144,7 +144,7 @@ describe('georeferenceSpoke', () => {
     const headings = new FixTracker<number>(lerpAngleDeg)
     if (position) positions.push(1000, position)
     if (heading !== undefined) headings.push(1000, heading)
-    return { spokesPerRevolution: spr, positions, headings, maxAgeMs: 2000 }
+    return { spokesPerRevolution: spr, positions, headings, maxHeadingAgeMs: 2000, maxPositionAgeMs: 2000 }
   }
   const endOf = (g: GeoSpoke) => fromMercator(g.x1, g.y1)
 

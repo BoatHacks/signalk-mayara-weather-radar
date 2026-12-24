@@ -37,7 +37,7 @@ One thing to know about D41: disabling the plugin in the admin UI with the switc
 
 **D2. Cadence presets: window sizes.** You chose 30/60/300 s frame intervals. I set accumulation windows to Responsive 15 s, Balanced 30 s (as in SPEC), Relaxed 60 s. The two non-default windows are my guesses. Change in `src/config.ts` `CADENCE_PRESETS`.
 
-**D3. Config defaults I picked.** Sea clutter radius 400 m (guess, tune at install), `maxFixAgeSec` 2 s (from the SPEC), warm-up timeout 300 s, `keepSec` 7200 (2 h). Weather switch off, circuit path empty, `modeName` empty (so Mode is not changed until we know the right value for the HALO24).
+**D3. Config defaults I picked.** Sea clutter radius 400 m (guess, tune at install), `maxFixAgeSec` 2 s (from the SPEC; split on 2026-12-24 into 2 s for heading and 15 s for position), warm-up timeout 300 s, `keepSec` 7200 (2 h). Weather switch off, circuit path empty, `modeName` empty (so Mode is not changed until we know the right value for the HALO24).
 
 **D4. Config is nested and forgiving.** `resolveConfig` never throws: bad types fall back to defaults and numbers are clamped (for example listener port at least 1024). A hand-edited broken config therefore starts with defaults instead of failing. The cost is a typo in the config is silent. A later plan can log which keys were ignored.
 

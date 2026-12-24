@@ -174,7 +174,8 @@ export class LivePipeline {
           maxRangeM: Math.min(c.grid.maxRangeNm * METERS_PER_NM, capabilities.maxRangeM || Infinity),
           windowMs: cadence.windowSec * 1000,
           intervalMs: cadence.frameIntervalSec * 1000,
-          maxFixAgeMs: c.georeference.maxFixAgeSec * 1000,
+          maxHeadingAgeMs: c.georeference.maxHeadingAgeSec * 1000,
+          maxPositionAgeMs: c.georeference.maxPositionAgeSec * 1000,
           spokesPerRevolution: capabilities.spokesPerRevolution
         },
         capabilities.legend,

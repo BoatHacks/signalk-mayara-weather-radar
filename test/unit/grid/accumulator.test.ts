@@ -23,7 +23,8 @@ function options(over: Partial<AccumulatorOptions> = {}): AccumulatorOptions {
     maxRangeM: 10_000,
     windowMs: 30_000,
     intervalMs: 60_000,
-    maxFixAgeMs: 2000,
+    maxHeadingAgeMs: 2000,
+    maxPositionAgeMs: 2000,
     spokesPerRevolution: RADAR.spokesPerRevolution,
     ...over
   }
@@ -126,6 +127,22 @@ describe('Accumulator: placing echoes', () => {
     expect(Math.abs(ea.x - eb.x)).toBeLessThan(ea.cellM)
     expect(Math.abs(ea.y - eb.y)).toBeLessThan(ea.cellM)
     expect(Math.abs(ea.n - eb.n) / ea.n).toBeLessThan(0.1)
+  })
+
+  it('uses a position repeated only every 10 s, but not a heading that old', () => {
+    const vessel: Vessel = { lat: 45, lon: 10, headingDeg: 123 }
+    const t = target(vessel, 40, 4000)
+    const run = (headingAtMs: number) => {
+      const { acc, frames } = make({ maxPositionAgeMs: 15_000 })
+      acc.positions.push(30_000, { lat: vessel.lat, lon: vessel.lon })
+      acc.headings.push(headingAtMs, vessel.headingDeg)
+      acc.tick(0)
+      acc.addSpokes(sweep([t], vessel, RADAR), 40_000)
+      acc.tick(60_000)
+      return { frames: frames.length, ...acc.stats() }
+    }
+    expect(run(39_000)).toMatchObject({ frames: 1, noPosition: 0, noHeading: 0 })
+    expect(run(30_000)).toMatchObject({ frames: 0, noPosition: 0, noHeading: RADAR.spokesPerRevolution })
   })
 
   it('keeps a fixed target in place while the vessel moves and turns between and during sweeps', () => {
@@ -241,7 +258,8 @@ describe('Accumulator: far range has no gaps', () => {
         maxRangeM: 44_448,
         windowMs: 30_000,
         intervalMs: 60_000,
-        maxFixAgeMs: 2000,
+        maxHeadingAgeMs: 2000,
+        maxPositionAgeMs: 2000,
         spokesPerRevolution: 2048
       },
       testPixelMap(),
