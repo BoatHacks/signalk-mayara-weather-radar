@@ -24,6 +24,7 @@ Marine radar is not a meteorological radar. The output is relative echo intensit
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it is built
 - [docs/plans/](docs/plans/README.md): work packages in build order
 - [IMPLEMENTATION_CHECKLIST.md](IMPLEMENTATION_CHECKLIST.md): working routine
+- [docs/install.md](docs/install.md): installing it before the first release, and [docs/boat-day.md](docs/boat-day.md): checklist for the first test with a real radar
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send radar captures, and how to contribute code
 
 ## Licence
