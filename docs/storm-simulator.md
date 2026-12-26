@@ -37,6 +37,15 @@ Storm moving 17.0 m/s towards 60 degrees, closest point 6.5 nm; plugin defaults 
 - **The stationary-echo mask can hide long-lasting rain.** With the ideal radar it took 21 % of the strong echo over the whole clip, and 43 % in the worst frame, all from the wide rain area after the storm. With normal losses it took almost nothing. The mask is only used without a coastline chart (D26).
 - **Storm Intelligence 2.5.9 (newest on npm) does not know where the boat is**: it reads Signal K's answer for the position wrongly, so it alarms for every cell with "0.0 NM away". 2.6.1 (GitHub only so far) reads it correctly. `--si-fix-position` repairs 2.5.9 in the temporary copy.
 
+### With 48 nm range
+
+Needs a larger clip (`scripts/storm/clip.mjs`, same day, 14:30 to 17:00, `--half-km 95`), then `--clip FILE --range-nm 48`.
+
+- **No earlier warning.** The storm first showed as a cell at 15:15, about 23 nm away, the same minute as with 24 nm. Before that its echo was below the cell threshold (`minIntensity` 112).
+- Speed 13.4 m/s (true 15.8), direction 59 deg (true 60), so about as good as with 24 nm although the cells are twice as large (174 m).
+- With the ideal radar it was found in all 73 frames with the right speed, so at 48 nm the radar's sensitivity is the limit. That sensitivity is a guess here, and longer pulses at long range are not simulated: a real HALO may see further.
+- The stationary-echo mask took up to 41 % of the strong echo with the ideal radar.
+
 ## What it cannot tell
 
 - **Echo strength.** A HALO works at another wavelength and beam shape than a weather radar, and the strength of its rain echo is a guess here. Do not tune the cell threshold or the shadow mask with it; that needs real recordings (plan 08).

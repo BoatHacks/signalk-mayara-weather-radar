@@ -7,7 +7,7 @@
 //
 // More options: --si-fix-position repairs how Storm Intelligence 2.5.9 reads the boat's
 // position (in the copy), --match-nm N sets its "maximum cell movement", --ideal-radar leaves
-// out range and rain losses, --verbose prints every frame.
+// out range and rain losses, --range-nm N sets the range (24; more needs a larger --clip), --verbose prints every frame.
 //
 // The Storm Intelligence folder is copied to a temporary folder, not changed. Exits non-zero
 // if a check fails. The echo strengths are estimated (see storm/simulator.mjs): this checks
@@ -19,7 +19,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { offset, readClip } from './storm/clip.mjs'
-import { MODEL, RADAR, StormField, sweep } from './storm/simulator.mjs'
+import { MODEL, RADAR as HALO, StormField, sweep } from './storm/simulator.mjs'
 
 const require = createRequire(import.meta.url)
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -38,7 +38,9 @@ const { startListener } = dist('http', 'server.js')
 
 const field = new StormField(readClip(arg('clip', path.join(here, 'storm/clips/2025-07-02-east-frisia.storm.gz'))))
 const boat = { lat: Number(arg('lat', 53.509)), lon: Number(arg('lon', 7.789)) }
-const REACH_M = 38_000 // storms whose middle is closer than this should be seen
+const RADAR = { ...HALO, rangeM: Number(arg('range-nm', 24)) * 1852 }
+if (field.size * field.cellM < 2 * RADAR.rangeM) throw new Error('the clip is smaller than the radar range: make a larger one with storm/clip.mjs')
+const REACH_M = 0.855 * RADAR.rangeM // storms whose middle is closer than this should be seen
 const KN = 1852 / 3600
 
 // a radar that sees all rain equally well, to tell errors of the plugin from effects of range and rain
@@ -52,7 +54,7 @@ Date.now = () => clock
 const stormTime = (t) => field.start + (t - clockStart)
 
 // ---- the plugin, with its default settings ----
-const config = resolveConfig({ landMask: { enabled: false } })
+const config = resolveConfig({ landMask: { enabled: false }, grid: { maxRangeNm: RADAR.rangeM / 1852 } })
 const cadence = effectiveCadence(config)
 const legend = parseLegend({ pixels: Array.from({ length: 16 }, () => ({ type: 'normal' })) })
 const runtime = new Runtime(config, () => clock)
