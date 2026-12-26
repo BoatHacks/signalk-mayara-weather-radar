@@ -6,7 +6,9 @@
 //   node scripts/storm-check.mjs [--si <unpacked signalk-storm-intelligence with node_modules>]
 //
 // More options: --si-fix-position repairs how Storm Intelligence 2.5.9 reads the boat's
-// position (in the copy), --match-nm N sets its "maximum cell movement", --ideal-radar leaves
+// position (in the copy), --coastline-chart turns the stationary-echo mask off, as a chart
+// does (the simulated sea has no land), --storm-dbz N sets what counts as the storm to follow
+// (40; higher separates the core from wide rain), --match-nm N sets its "maximum cell movement", --ideal-radar leaves
 // out range and rain losses, --range-nm N sets the range (24; more needs a larger --clip), --verbose prints every frame.
 //
 // The Storm Intelligence folder is copied to a temporary folder, not changed. Exits non-zero
@@ -36,8 +38,9 @@ const { parseLegend } = dist('mayara', 'legend.js')
 const { Runtime } = dist('runtime.js')
 const { startListener } = dist('http', 'server.js')
 
-const field = new StormField(readClip(arg('clip', path.join(here, 'storm/clips/2025-07-02-east-frisia.storm.gz'))))
-const boat = { lat: Number(arg('lat', 53.509)), lon: Number(arg('lon', 7.789)) }
+const clip = readClip(arg('clip', path.join(here, 'storm/clips/2025-07-02-east-frisia.storm.gz')))
+const field = new StormField(clip)
+const boat = clip.header.origin
 const RADAR = { ...HALO, rangeM: Number(arg('range-nm', 24)) * 1852 }
 if (field.size * field.cellM < 2 * RADAR.rangeM) throw new Error('the clip is smaller than the radar range: make a larger one with storm/clip.mjs')
 const REACH_M = 0.855 * RADAR.rangeM // storms whose middle is closer than this should be seen
@@ -54,7 +57,7 @@ Date.now = () => clock
 const stormTime = (t) => field.start + (t - clockStart)
 
 // ---- the plugin, with its default settings ----
-const config = resolveConfig({ landMask: { enabled: false }, grid: { maxRangeNm: RADAR.rangeM / 1852 } })
+const config = resolveConfig({ landMask: { enabled: false }, masks: { persistence: !flag('coastline-chart') }, grid: { maxRangeNm: RADAR.rangeM / 1852 } })
 const cadence = effectiveCadence(config)
 const legend = parseLegend({ pixels: Array.from({ length: 16 }, () => ({ type: 'normal' })) })
 const runtime = new Runtime(config, () => clock)
@@ -166,7 +169,7 @@ const gap = (a, b) => Math.hypot(a.eastM - b.eastM, a.northM - b.northM)
 const STEP = cadence.frameIntervalSec * 1000
 const passes = []
 for (let t = field.start; t <= field.end; t += STEP) {
-  const now = field.truth(t)
+  const now = field.truth(t, Number(arg('storm-dbz', 40)))
   const used = new Set()
   for (const p of passes.filter((p) => p.at(-1).t === t - STEP)) {
     const next = now.filter((s) => !used.has(s) && gap(s, p.at(-1)) < 4000).sort((a, b) => gap(a, p.at(-1)) - gap(b, p.at(-1)))[0]

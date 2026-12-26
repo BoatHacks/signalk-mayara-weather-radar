@@ -46,6 +46,16 @@ Needs a larger clip (`scripts/storm/clip.mjs`, same day, 14:30 to 17:00, `--half
 - With the ideal radar it was found in all 73 frames with the right speed, so at 48 nm the radar's sensitivity is the limit. That sensitivity is a guess here, and longer pulses at long range are not simulated: a real HALO may see further.
 - The stationary-echo mask took up to 41 % of the strong echo with the ideal radar.
 
+### La Ràpita, 6 November 2025
+
+`node scripts/storm-check.mjs --clip scripts/storm/clips/2025-11-06-la-rapita.storm.gz`, with and without `--coastline-chart`. A hard case: the boat lies in rain for hours, and a core of up to 62 dBZ grows next to it.
+
+- **Without a coastline chart the stationary-echo mask hid 62 % of the strong echo**, and all of it at 02:42. Storm Intelligence went from alarm to normal at that minute, with the storm over the boat.
+- With the chart (mask off) the alarm stayed on from 01:57 to 04:35.
+- **Heavy rain at the boat hides what is behind it.** At 03:40 the strongest core, 17 km to the north-east, does not show at all. That area is correctly marked as hidden, not as clear.
+- Storm Intelligence sees one large cell around the boat, so its speed and direction say little here. The check fails for this clip because it looks for single storms; read the numbers and do not expect "all checks passed".
+- 48 nm range changes nothing: the rain nearby is the limit.
+
 ## What it cannot tell
 
 - **Echo strength.** A HALO works at another wavelength and beam shape than a weather radar, and the strength of its rain echo is a guess here. Do not tune the cell threshold or the shadow mask with it; that needs real recordings (plan 08).

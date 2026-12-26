@@ -5,6 +5,8 @@ import { offset, readClip } from '../../../scripts/storm/clip.mjs'
 // @ts-expect-error plain JavaScript without types
 import { fromGrid, toGrid } from '../../../scripts/storm/dwd.mjs'
 // @ts-expect-error plain JavaScript without types
+import { toOperaGrid } from '../../../scripts/storm/opera.mjs'
+// @ts-expect-error plain JavaScript without types
 import { StormField, sweep } from '../../../scripts/storm/simulator.mjs'
 import { distanceMeters } from '../../../src/geo/projection'
 
@@ -32,6 +34,15 @@ describe('storm simulator', () => {
     const g = toGrid(51, 9)
     expect(g.col).toBeCloseTo(450, 2)
     expect(g.row).toBeCloseTo(450, 2)
+  })
+
+  it('places the OPERA grid where its files say it is', () => {
+    const upperLeft = toOperaGrid(67.0228327624372, -39.5357864125034)
+    expect(upperLeft.col).toBeCloseTo(0, 3)
+    expect(upperLeft.row).toBeCloseTo(0, 3)
+    const lowerRight = toOperaGrid(31.987650276733, 29.421038635578)
+    expect(lowerRight.col).toBeCloseTo(3800, 3)
+    expect(lowerRight.row).toBeCloseTo(4400, 3)
   })
 
   it('offsets a position by the distance asked for', () => {
