@@ -135,6 +135,7 @@ npm run build
 
 - Pull requests run Signal K's shared plugin CI (Node 22, 24 and 26 on Linux x64 and arm64), and it must pass before merging.
 - Add or update tests with the change. Tests use synthetic spokes and need no radar.
+- No storm around? [docs/storm-simulator.md](docs/storm-simulator.md) plays a recorded one through the plugin and Storm Intelligence.
 - Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 - Bigger changes: open an issue first, so we can agree on the approach before you spend time on it.
 

@@ -1,0 +1,44 @@
+# Storm simulator
+
+Plays a real thunderstorm as if the boat's radar were seeing it. The storm comes from DWD's weather radar (one is included, see [scripts/storm/clips](../scripts/storm/clips/README.md)); the simulator moves it smoothly between the 5-minute pictures and turns it into HALO-like sweeps: weaker with distance, hidden behind heavy rain, smeared sideways far out.
+
+**Use it on a test system only.** The echoes look real to everything downstream, and Storm Intelligence raises alarms for them.
+
+## Check without waiting
+
+```sh
+npm run build
+node scripts/storm-check.mjs
+node scripts/storm-check.mjs --si /path/to/signalk-storm-intelligence
+```
+
+Plays the whole storm (2 h 15 min) in under a minute on a simulated clock, and compares the cells with the storm in the weather radar data. With `--si`, an unpacked Storm Intelligence with its dependencies installed is copied to a temporary folder, gets our adapter, and has to track the storm too. `--ideal-radar` leaves out the losses from distance and rain, which separates errors of the plugin from effects of the radar.
+
+## Live
+
+```sh
+node scripts/storm-sim.mjs --lat 53.509 --lon 7.789 --start 35
+```
+
+This stands in for `mayara-server` on `http://127.0.0.1:6502`. Set `--lat` and `--lon` to the boat's position and the storm goes there. `--start` skips minutes, `--speed` plays faster (the storm then also seems to move faster). In the plugin, set that URL and switch on passive collection.
+
+## Results, 2026-12-27
+
+Storm moving 17.0 m/s towards 60 degrees, closest point 6.5 nm; plugin defaults without a coastline chart.
+
+| | True | Plugin's cells | Ideal radar | Storm Intelligence 2.6.1 |
+|---|---|---|---|---|
+| Speed | 17.0 m/s | 13.6 m/s | 16.9 m/s | 13.2 m/s (median) |
+| Direction | 60 deg | 58 deg | 57 deg | off by 6 deg (median) |
+| Position error (median) | | 3.0 km | 1.1 km | |
+
+- The storm was found in all 49 frames while it was within 38 km, and Storm Intelligence tracked it in all of them. It warned 40 minutes before the closest point.
+- **An approaching storm seems slower than it is**, here by 20 %. Far away only its near side is strong enough to show, and the rest appears as it comes closer. With the ideal radar the speed is right, so this comes from the radar and not from the plugin.
+- **The stationary-echo mask can hide long-lasting rain.** With the ideal radar it took 21 % of the strong echo over the whole clip, and 43 % in the worst frame, all from the wide rain area after the storm. With normal losses it took almost nothing. The mask is only used without a coastline chart (D26).
+- **Storm Intelligence 2.5.9 (newest on npm) does not know where the boat is**: it reads Signal K's answer for the position wrongly, so it alarms for every cell with "0.0 NM away". 2.6.1 (GitHub only so far) reads it correctly. `--si-fix-position` repairs 2.5.9 in the temporary copy.
+
+## What it cannot tell
+
+- **Echo strength.** A HALO works at another wavelength and beam shape than a weather radar, and the strength of its rain echo is a guess here. Do not tune the cell threshold or the shadow mask with it; that needs real recordings (plan 08).
+- **Fine structure.** The source has 1 km cells, the plugin's are about 87 m.
+- Sea clutter, land, ships, Doppler and boat motion are not simulated.

@@ -37,3 +37,5 @@ will contain.
   plugin has the radar on (a setting, on by default).
 - Provider adapter for signalk-storm-intelligence in
   `contrib/storm-intelligence/`.
+- Storm simulator for testing: plays a real storm from DWD's weather radar
+  through the plugin and Storm Intelligence (`docs/storm-simulator.md`).

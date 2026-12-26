@@ -203,7 +203,7 @@ Safeguards: persist the recorded values to disk so a crash or server restart can
 ### 13.6 Frame cadence for SI's tracker
 
 **Decided:** configurable presets. Responsive: 30 s frames. Balanced (default): accumulate 30 s (roughly a dozen sweeps), publish every 60 s. Relaxed: 5 min frames. Ring buffer sized to about 2 hours in every preset. Interval and accumulation window are individually overridable.
-**Verify:** run SI's kinematic tracker on a replayed recording (Mayara has a recording and playback API) and confirm stable track identities. Note: SI acquires every `pollSeconds` (default 60, minimum 15) and matches tracks within `matchDistanceNm` (default 30), which is wide for 24 nm own-ship coverage and probably needs lowering.
+**Verify:** run SI's kinematic tracker on a replayed recording (Mayara has a recording and playback API) and confirm stable track identities. Done with the storm simulator (13.7): the storm kept its track in 48 of 49 frames, with the default match distance and with 5 nm. Note: SI acquires every `pollSeconds` (default 60, minimum 15) and matches tracks within `matchDistanceNm` (default 30), which is wide for 24 nm own-ship coverage and probably needs lowering.
 
 ### 13.7 Development fixtures
 
@@ -216,6 +216,7 @@ Safeguards: persist the recorded values to disk so a crash or server restart can
   In replay mode Mayara draws a circle at the end of every spoke. The plugin sees it as a ring of strong echo and reports it as a storm cell: ignore that cell in replay results.
 - **Contributed captures:** `scripts/capture-radar.sh` does it in one go and offers a filebin.net upload and a pre-filled GitHub issue (modelled on the Signal K universal installer's `signalk bug-report`); the workflow's capture-script step runs it on the demo traffic and replays the bundle. By hand, [CONTRIBUTING.md](CONTRIBUTING.md) asks for a filtered tcpdump capture on the Mayara host plus a navigation recording from `scripts/record-navigation.mjs` (heading and position read from Signal K, timestamped with the same machine's clock). `replay-check.mjs --pcap FILE --nav FILE` lines the two up on the capture's timeline. The workflow's `demo-nav-file` run tests that path with the demo capture's NMEA saved as a recording (`--save-nav`).
 - **Own recordings:** once the radar is on the boat, record real storms with Mayara's recording API (`/radars/recordings/...`) as private regression data and for tuning masks. Kept outside the public tree or under `fixtures/private/` (git-ignored) until we decide what is shareable.
+- **Storm simulator:** a real storm from DWD's weather radar turned into HALO-like sweeps, live (`scripts/storm-sim.mjs`) or as a check of plugin and SI on a simulated clock (`scripts/storm-check.mjs`). Results and limits: [docs/storm-simulator.md](docs/storm-simulator.md).
 No real radar is needed for development.
 
 ### 13.8 Licence

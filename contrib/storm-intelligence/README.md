@@ -7,4 +7,6 @@ Draft provider adapter for [signalk-storm-intelligence](https://github.com/OpenF
 
 Nothing here has been sent upstream. See `docs/si-adapter.md` for what the adapter expects from the plugin, and `docs/drafts/` for the draft of an upstream issue.
 
+Use Storm Intelligence 2.6.1 or later: 2.5.9 and probably older ones misread the boat's position and alarm for every cell. `scripts/storm-check.mjs --si <folder>` plays a storm through the adapter and the whole of Storm Intelligence, see [docs/storm-simulator.md](../../docs/storm-simulator.md).
+
 Tested from this repository by `test/unit/contrib/si-adapter.test.ts`, against the plugin's real HTTP listener.
