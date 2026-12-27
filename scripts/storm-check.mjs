@@ -6,8 +6,8 @@
 //   node scripts/storm-check.mjs [--si <unpacked signalk-storm-intelligence with node_modules>]
 //
 // More options: --si-fix-position repairs how Storm Intelligence 2.5.9 reads the boat's
-// position (in the copy), --coastline-chart turns the stationary-echo mask off, as a chart
-// does (the simulated sea has no land), --storm-dbz N sets what counts as the storm to follow
+// position (in the copy), --stationary-mask turns the stationary-echo mask on, which is
+// off by default and never runs with a coastline chart (the simulated sea has no land), --storm-dbz N sets what counts as the storm to follow
 // (40; higher separates the core from wide rain), --match-nm N sets its "maximum cell movement", --ideal-radar leaves
 // out range and rain losses, --range-nm N sets the range (24; more needs a larger --clip), --verbose prints every frame.
 //
@@ -57,7 +57,7 @@ Date.now = () => clock
 const stormTime = (t) => field.start + (t - clockStart)
 
 // ---- the plugin, with its default settings ----
-const config = resolveConfig({ landMask: { enabled: false }, masks: { persistence: !flag('coastline-chart') }, grid: { maxRangeNm: RADAR.rangeM / 1852 } })
+const config = resolveConfig({ landMask: { enabled: false }, masks: { persistence: flag('stationary-mask') }, grid: { maxRangeNm: RADAR.rangeM / 1852 } })
 const cadence = effectiveCadence(config)
 const legend = parseLegend({ pixels: Array.from({ length: 16 }, () => ({ type: 'normal' })) })
 const runtime = new Runtime(config, () => clock)
@@ -271,7 +271,7 @@ report(Math.abs(seenMotion.speed - real.speed) < slack * real.speed && turn(seen
 const share = (list) => list.reduce((s, r) => s + r.taken, 0) / Math.max(1, list.reduce((s, r) => s + r.strong, 0))
 report(share(withStorm) < 0.02, `strong echo wrongly masked as "never moves": ${(share(withStorm) * 100).toFixed(1)} % while the storm passes`)
 const worst = rows.filter((r) => r.strong > 1000).reduce((a, b) => (b.taken / b.strong > a.taken / a.strong ? b : a), { taken: 0, strong: 1 })
-console.log(`     whole clip ${(share(rows) * 100).toFixed(1)} %, worst frame ${((worst.taken / worst.strong) * 100).toFixed(0)} %${worst.t ? ` at ${hhmm(worst.t)}` : ''}; only matters without a coastline chart`)
+console.log(`     whole clip ${(share(rows) * 100).toFixed(1)} %, worst frame ${((worst.taken / worst.strong) * 100).toFixed(0)} %${worst.t ? ` at ${hhmm(worst.t)}` : ''}`)
 
 if (si) {
   await si.stop()

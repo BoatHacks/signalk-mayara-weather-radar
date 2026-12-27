@@ -29,7 +29,7 @@ export interface MaskStats {
 
 /**
  * Runs the masks on a finished frame, in a fixed order: sea clutter, ARPA targets, land (from
- * the coastline chart) or else stationary returns, shadow. Masks only add quality flags to observed cells and never change the echo
+ * the coastline chart) or else, if switched on, stationary returns, shadow. Masks only add quality flags to observed cells and never change the echo
  * values, so tuning is reversible (SPEC 2, ARCHITECTURE 2.5).
  */
 export class MaskPipeline {

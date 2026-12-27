@@ -110,7 +110,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 - Grid resolution and max range to use.
 - Sweeps per frame, frame interval, max frame age.
 - Sea-clutter ring radius (m) and decay.
-- Land mask: from the coastline chart of signalk-distance-to-shore when that is installed (on by default, chart resource id configurable). Without it, a persistence-based mask for stationary returns stands in. ARPA mask on/off.
+- Land mask: from the coastline chart of signalk-distance-to-shore when that is installed (on by default, chart resource id configurable). Without it, land is not masked and the status line says so; a persistence-based mask for stationary returns can be switched on, but it can hide long-lasting rain, so it is off by default. ARPA mask on/off.
 - Doppler use on/off.
 - Shadow detection on/off.
 - Cadence preset: Responsive (30 s frames), Balanced (60 s, default), Relaxed (5 min). Each sets frame interval and accumulation window; both stay individually overridable.
@@ -128,7 +128,7 @@ In-memory world grid and a short ring buffer of recent frames (for SI's playback
 
 1. Connect to Mayara, read capabilities, stream spokes of one radar.
 2. Georeference with Signal K heading and position, accumulate into a world grid.
-3. Sea-clutter mask, ARPA target mask, land mask (coastline chart, or stationary echo without it), shadow flagging.
+3. Sea-clutter mask, ARPA target mask, land mask (coastline chart; without it optionally stationary echo), shadow flagging.
 4. Serve products, latest, tiles and status over HTTP.
 5. Validate end to end against SI by running SI against the plugin through the generic local-tile adapter (patched copy of SI until upstream accepts it).
 6. Deterministic tests from a recorded spoke fixture (Mayara pcap or spoke capture) so development does not need the radar.

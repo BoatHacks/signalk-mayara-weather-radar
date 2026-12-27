@@ -139,7 +139,8 @@ export = function createPlugin(app: ServerAPI): Plugin {
         () => ({ radar: live.stats(), weatherMode: ctl.status(), landMask: landMask?.status() ?? { state: 'disabled' } }),
         () => {
           const w = ctl.getState()
-          return w === 'off' ? '' : `; weather mode ${w}`
+          const land = landMask?.warning(cfg.masks.persistence)
+          return (w === 'off' ? '' : `; weather mode ${w}`) + (land ? `; ${land}` : '')
         }
       )
 

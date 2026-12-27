@@ -59,7 +59,7 @@ Each mask is a small module that reads the grid and writes quality flags (SPEC 2
 
 - sea-clutter ring: configurable radius and decay around the vessel;
 - land: from the coastline chart used by signalk-distance-to-shore (Signal K chart resource `world-display-z0-z11-runtime-z12`, vector tiles, layer `coastline`, zoom 12). Lines are rasterised onto a window around the vessel, land is the side left of each OSM coastline line (majority vote per area, ties count as sea), cells are flagged `Q_LAND`. The mask is rebuilt in the background as the vessel moves. On a secured server the plugin asks for read-only access through a Signal K access request and keeps the approved token in its data directory (`src/land/`);
-- stationary-target persistence, only when the coastline chart is not installed: a slow-moving per-cell average in the world frame, flagging cells that stay bright for tens of minutes as land or fixed objects. It can also hide a storm that stands still, which is why the chart takes over when present;
+- stationary-target persistence, off by default and never with the coastline chart: a slow-moving per-cell average in the world frame, flagging cells that stay bright for tens of minutes as land or fixed objects. It can also hide a storm that stands still, which is why the chart takes over when present;
 - ARPA mask: Mayara targets and a margin around them;
 - Doppler: classifies motion where the legend provides it, separating rain from fixed clutter;
 - shadow: marks cells behind a strong, deep echo as "unknown", not clear.

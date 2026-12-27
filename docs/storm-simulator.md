@@ -24,7 +24,7 @@ This stands in for `mayara-server` on `http://127.0.0.1:6502`. Set `--lat` and `
 
 ## Results, 2026-12-27
 
-Storm moving 17.0 m/s towards 60 degrees, closest point 6.5 nm; plugin defaults without a coastline chart.
+Storm moving 17.0 m/s towards 60 degrees, closest point 6.5 nm; plugin defaults of that day, with the stationary-echo mask on. It has been off by default since (D26); `--stationary-mask` switches it on for the check.
 
 | | True | Plugin's cells | Ideal radar | Storm Intelligence 2.6.1 |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Storm moving 17.0 m/s towards 60 degrees, closest point 6.5 nm; plugin defaults 
 
 - The storm was found in all 49 frames while it was within 38 km, and Storm Intelligence tracked it in all of them. It warned 40 minutes before the closest point.
 - **An approaching storm seems slower than it is**, here by 20 %. Far away only its near side is strong enough to show, and the rest appears as it comes closer. With the ideal radar the speed is right, so this comes from the radar and not from the plugin.
-- **The stationary-echo mask can hide long-lasting rain.** With the ideal radar it took 21 % of the strong echo over the whole clip, and 43 % in the worst frame, all from the wide rain area after the storm. With normal losses it took almost nothing. The mask is only used without a coastline chart (D26).
+- **The stationary-echo mask can hide long-lasting rain.** With the ideal radar it took 21 % of the strong echo over the whole clip, and 43 % in the worst frame, all from the wide rain area after the storm. With normal losses it took almost nothing. The mask never runs with a coastline chart.
 - **Storm Intelligence 2.5.9 (newest on npm) does not know where the boat is**: it reads Signal K's answer for the position wrongly, so it alarms for every cell with "0.0 NM away". 2.6.1 (GitHub only so far) reads it correctly. `--si-fix-position` repairs 2.5.9 in the temporary copy.
 
 ### With 48 nm range
@@ -48,10 +48,10 @@ Needs a larger clip (`scripts/storm/clip.mjs`, same day, 14:30 to 17:00, `--half
 
 ### La Ràpita, 6 November 2025
 
-`node scripts/storm-check.mjs --clip scripts/storm/clips/2025-11-06-la-rapita.storm.gz`, with and without `--coastline-chart`. A hard case: the boat lies in rain for hours, and a core of up to 62 dBZ grows next to it.
+`node scripts/storm-check.mjs --clip scripts/storm/clips/2025-11-06-la-rapita.storm.gz`, with and without `--stationary-mask`. A hard case: the boat lies in rain for hours, and a core of up to 62 dBZ grows next to it.
 
-- **Without a coastline chart the stationary-echo mask hid 62 % of the strong echo**, and all of it at 02:42. Storm Intelligence went from alarm to normal at that minute, with the storm over the boat.
-- With the chart (mask off) the alarm stayed on from 01:57 to 04:35.
+- **The stationary-echo mask hid 62 % of the strong echo**, and all of it at 02:42. Storm Intelligence went from alarm to normal at that minute, with the storm over the boat.
+- With the mask off (the default now, and always with a coastline chart) the alarm stayed on from 01:57 to 04:35.
 - **Heavy rain at the boat hides what is behind it.** At 03:40 the strongest core, 17 km to the north-east, does not show at all. That area is correctly marked as hidden, not as clear.
 - Storm Intelligence sees one large cell around the boat, so its speed and direction say little here. The check fails for this clip because it looks for single storms; read the numbers and do not expect "all checks passed".
 - 48 nm range changes nothing: the rain nearby is the limit.

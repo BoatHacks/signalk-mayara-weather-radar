@@ -114,8 +114,10 @@ describe('LandMaskProvider', () => {
     const { source, calls } = fakeSource({ lines: [line(at(s, 0, 100), at(s, 199, 100))] })
     const p = new LandMaskProvider({ source, marginCells: 20 })
     expect(p.lookup(s)).toBeUndefined()
+    expect(p.warning(false)).toBe('')
     await p.ensure(s)
     expect(p.status().state).toBe('ready')
+    expect(p.warning(false)).toBe('')
     expect(p.isAvailable()).toBe(true)
     const l = p.lookup(s)
     expect(l?.spec.size).toBe(240)
@@ -135,6 +137,8 @@ describe('LandMaskProvider', () => {
     const p = new LandMaskProvider({ source, retryMs: 60_000, now: () => now })
     await p.ensure(s)
     expect(p.status().state).toBe('not-installed')
+    expect(p.warning(false)).toMatch(/^land may show up as storm cells: .*install signalk-distance-to-shore/)
+    expect(p.warning(true)).toMatch(/^the stationary-echo mask is used instead and can hide long-lasting rain/)
     expect(p.isAvailable()).toBe(false)
     await p.ensure(s)
     expect(calls.lookup).toBe(1)
@@ -149,6 +153,7 @@ describe('LandMaskProvider', () => {
     await p.ensure(s)
     expect(p.status()).toMatchObject({ state: 'waiting-for-access' })
     expect(p.status().detail).toMatch(/Access Requests/)
+    expect(p.warning(false)).toMatch(/no access to the coastline chart: approve/)
   })
 
   it('refuses a chart without the needed zoom, and survives tile failures', async () => {
@@ -161,6 +166,7 @@ describe('LandMaskProvider', () => {
     await p2.ensure(s)
     expect(p2.status()).toMatchObject({ state: 'error' })
     expect(p2.isAvailable()).toBe(false)
+    expect(p2.warning(false)).toMatch(/coastline tiles failed: boom/)
   })
 })
 

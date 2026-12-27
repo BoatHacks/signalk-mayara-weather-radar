@@ -23,6 +23,11 @@ describe('resolveConfig', () => {
     expect(c.weatherSwitch.modeName).toBe('')
   })
 
+  it('leaves the stationary-echo mask off unless asked for, because it can hide a real storm', () => {
+    expect(resolveConfig({}).masks.persistence).toBe(false)
+    expect(resolveConfig({ masks: { persistence: true } }).masks.persistence).toBe(true)
+  })
+
   it('clamps the stationary echo learning time', () => {
     expect(resolveConfig({}).masks.persistenceMinutes).toBe(15)
     expect(resolveConfig({ masks: { persistenceMinutes: 0 } }).masks.persistenceMinutes).toBe(1)

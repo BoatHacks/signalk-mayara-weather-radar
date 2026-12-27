@@ -71,6 +71,7 @@ export interface PluginConfig {
     /** Radius of the sea clutter ring around the vessel, metres. */
     seaClutterRadiusM: number
     arpa: boolean
+    /** Without a coastline chart, treat echo that never moves as land. Off: it also hides lasting rain (D26). */
     persistence: boolean
     /** Time constant for learning which echoes never move (land, fixed objects), minutes. */
     persistenceMinutes: number
@@ -121,7 +122,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
     seaClutter: true,
     seaClutterRadiusM: 400,
     arpa: true,
-    persistence: true,
+    persistence: false,
     persistenceMinutes: 15,
     doppler: true,
     shadow: true
@@ -349,7 +350,7 @@ export function configSchema(): object {
             default: d.masks.seaClutterRadiusM
           },
           arpa: { type: 'boolean', title: 'Mask ARPA targets', default: d.masks.arpa },
-          persistence: { type: 'boolean', title: 'Mask stationary returns (land, fixed objects)', default: d.masks.persistence },
+          persistence: { type: 'boolean', title: 'Without a coastline chart: mask echo that never moves', description: 'Hides land and fixed objects, but also a storm or long-lasting rain that stays in place. Not used while the coastline chart is available.', default: d.masks.persistence },
           persistenceMinutes: {
             type: 'number',
             title: 'Stationary echo learning time (minutes)',
@@ -363,7 +364,7 @@ export function configSchema(): object {
       landMask: {
         type: 'object',
         title: 'Land mask',
-        description: 'Uses the coastline chart of signalk-distance-to-shore when installed. Without it, land is found by watching for echo that never moves, which can also hide a storm that stands still.',
+        description: 'Uses the coastline chart of signalk-distance-to-shore when installed. Recommended: without it, land can show up as storm cells and cause false alarms.',
         properties: {
           enabled: { type: 'boolean', title: 'Use the coastline chart when installed', default: d.landMask.enabled },
           chartResourceId: { type: 'string', title: 'Coastline chart resource id', default: d.landMask.chartResourceId },

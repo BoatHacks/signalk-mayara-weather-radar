@@ -27,8 +27,8 @@ const HALF_WORLD = Math.PI * R_MERC
 
 /**
  * Keeps a land mask ready around the vessel, from the coastline chart that
- * signalk-distance-to-shore uses. If that chart is not installed the provider says so and the
- * stationary-echo mask is used instead (see MaskPipeline).
+ * signalk-distance-to-shore uses. If that chart is not usable, `warning()` says so for
+ * the status line, and the stationary-echo mask runs if it is switched on (see MaskPipeline).
  */
 export class LandMaskProvider {
   private state: LandMaskState = 'checking'
@@ -67,6 +67,16 @@ export class LandMaskProvider {
   /** True when the land mask can stand in for the stationary-echo mask. */
   isAvailable(): boolean {
     return this.chartReady
+  }
+
+  /** What to tell the user while land is not masked by the chart; empty while all is well or still loading. */
+  warning(stationaryMask: boolean): string {
+    if (this.state !== 'not-installed' && this.state !== 'waiting-for-access' && this.state !== 'error') return ''
+    const effect = stationaryMask
+      ? 'the stationary-echo mask is used instead and can hide long-lasting rain'
+      : 'land may show up as storm cells'
+    const cause = this.state === 'waiting-for-access' ? `no access to the coastline chart: ${this.detail}` : this.detail
+    return `${effect}: ${cause}`
   }
 
   /** Call for each frame window. Starts building a mask in the background when needed. Never throws. */
@@ -119,7 +129,7 @@ export class LandMaskProvider {
         this.log(`land mask: using coastline chart ${r.chart.id}`)
         return true
       case 'missing':
-        this.set('not-installed', 'coastline chart not found (install signalk-distance-to-shore and its world coastline chart); using the stationary-echo mask')
+        this.set('not-installed', 'coastline chart not found (install signalk-distance-to-shore and its world coastline chart)')
         return false
       case 'auth':
         this.set('waiting-for-access', 'approve the read-only access request in Signal K, Security > Access Requests')

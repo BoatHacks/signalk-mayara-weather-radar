@@ -24,8 +24,10 @@ will contain.
   Signal K heading and position where Mayara does not send them.
 - Masks out sea clutter, ARPA targets and areas shadowed behind strong
   echoes. Land is masked with the coastline chart of
-  signalk-distance-to-shore when that plugin is installed, otherwise by a
-  stationary-echo mask.
+  signalk-distance-to-shore when that plugin is installed. Without the chart
+  land can show up as storm cells, and the plugin status says so. A
+  stationary-echo mask can be switched on instead; it is off by default
+  because it can hide long-lasting rain.
 - Frames on a configurable cadence (responsive, balanced, relaxed), kept for
   about two hours.
 - HTTP API under the plugin route: `/status`, the latest frame and the list

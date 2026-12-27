@@ -58,7 +58,7 @@ To try everything without a radar, use the emulator:
 curl -s http://127.0.0.1:3000/plugins/signalk-mayara-weather-radar/status
 ```
 
-With data coming in, `state` turns to `ok` after the first full frame interval (one minute by default, sometimes two). `landMask.state` is `ready` when signalk-distance-to-shore supplies the coastline. On a secured server without read-only access for guests, this needs a login.
+With data coming in, `state` turns to `ok` after the first full frame interval (one minute by default, sometimes two). `landMask.state` is `ready` when signalk-distance-to-shore supplies the coastline. Without the chart, land can show up as storm cells and cause false alarms; the plugin's status line then says what is missing. On a secured server without read-only access for guests, this needs a login.
 
 Measured in the rehearsal: Signal K went from about 13 % to 20 % of one core, memory stayed flat over 10 minutes, and tiles took 15 to 40 ms.
 
